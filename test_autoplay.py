@@ -80,3 +80,27 @@ with tempfile.TemporaryDirectory() as d:
         autoplay.os.fchmod = real
     assert open(path).read() == "new" and os.listdir(d) == ["session.json"]
 print("private session ok")
+
+with tempfile.TemporaryDirectory() as d:
+    victim, link, hard = (os.path.join(d, n) for n in ("victim", "link", "hard"))
+    open(victim, "w").write("keep"); os.chmod(victim, 0o644)
+    os.symlink(victim, link)
+    for path in (link, hard):
+        if path == hard:
+            os.link(victim, hard)
+        try:
+            autoplay.read_own(path)
+            raise AssertionError("followed " + path)
+        except OSError:
+            pass
+    assert os.stat(victim).st_mode & 0o777 == 0o644
+    autoplay.store(link, "new")  # replaces the link, not its target
+    assert open(victim).read() == "keep" and not os.path.islink(link) and autoplay.read_own(link) == "new"
+print("own files ok")
+
+big = [{"path": "/m/%d" % i, "title": "\u0416" * 2000} for i in range(100)] + [{"path": "x" * 200000}]
+made = autoplay.batches(big)
+assert [t for b in made for t in b] == big[:-1]  # order kept, the unsendable one left out
+assert all(len(__import__("json").dumps({"tracks": b}, ensure_ascii=False).encode()) < 131072 for b in made)
+assert autoplay.batches([{"path": "/m/\udcff"}])
+print("batches ok")

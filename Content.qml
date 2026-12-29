@@ -66,7 +66,9 @@ FocusScope {
   }
 
   function art() {
-    var id = /(?:youtube\.com\/watch\?(?:[^#]*&)?v=|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(track?.path ?? "")
+    // a real web address only: a local file name must never become a request
+    var path = String(track?.path ?? "")
+    var id = service?.youtube.test(path) ? /(?:[?&]v=|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(path) : null
     if (id) return "https://i.ytimg.com/vi/" + id[1] + "/mqdefault.jpg"
     // other sources: only take a cover cliamp has on disk, never an arbitrary web address
     var player = Mpris.players.values.find(p => p.dbusName === "org.mpris.MediaPlayer2.cliamp")

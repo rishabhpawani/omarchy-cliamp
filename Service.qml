@@ -104,8 +104,7 @@ Item {
   Job {
     id: sessionCheck
     seconds: 10
-    // older versions left it readable by others; offer it only once it is private
-    command: ["chmod", "600", "--", root.sessionFile]
+    command: ["python3", root.script, "--check", root.sessionFile]
     onFinished: function(code) { if (code === 0) root.resumable = true }
   }
   Timer { id: saveSoon; interval: 2000; onTriggered: root.saveSession() }
@@ -152,7 +151,21 @@ Item {
     save()
   }
 
-  function save() { saved.setText(JSON.stringify({ autoplayOptIn: autoplay, lyricsOptIn: lyricsOnline, visStyle: visStyle, visOn: visOn })) }
+  // one write at a time, so an older choice never lands after a newer one
+  property bool unsaved: false
+  function save() {
+    unsaved = true
+    if (writer.running) return
+    unsaved = false
+    writer.command = ["python3", script, "--store", stateFile,
+      JSON.stringify({ autoplayOptIn: autoplay, lyricsOptIn: lyricsOnline, visStyle: visStyle, visOn: visOn })]
+    writer.start()
+  }
+  Job {
+    id: writer
+    seconds: 15
+    onFinished: if (root.unsaved) Qt.callLater(root.save)
+  }
 
   // a URL plays straight away; words list the matches to choose from
   function find(query) {
@@ -186,17 +199,11 @@ Item {
     extender.start()
   }
 
-  FileView {
-    id: saved
-    path: root.stateFile
-    preload: false
-    printErrors: false
-  }
   Job {
     id: preferences
     seconds: 10
     limit: 65536
-    command: ["cat", "--", root.stateFile]
+    command: ["python3", root.script, "--load", root.stateFile]
     // missing or unreadable: everything that goes online stays off
     onFinished: function(code, text) {
       try {
@@ -211,6 +218,7 @@ Item {
     }
   }
   Component.onCompleted: {
+    link.connected = true
     preferences.start()
     sessionCheck.start()
   }
@@ -238,6 +246,7 @@ Item {
   function receive(line) {
     var message
     try { message = JSON.parse(line) } catch (e) { return }
+    if (!message) return
     if (message.id === "bands") {
       awaitingBands = false
       if (message.ok) bands = message.result.bands
@@ -251,6 +260,7 @@ Item {
   }
 
   function update(now) {
+    if (!now?.player || !now.queue) return // not a status
     player = now
     var key = [now.queue.revision, now.queue.index, now.player.state].join()
     if (key !== sessionKey) { sessionKey = key; saveSoon.restart() }
@@ -280,7 +290,6 @@ Item {
     interval: 2000
     repeat: true
     running: !link.connected
-    triggeredOnStart: true
     onTriggered: { link.connected = false; link.connected = true }
   }
 

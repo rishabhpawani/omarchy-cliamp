@@ -2,8 +2,9 @@
 """Append YouTube's Mix for the playing track to cliamp's queue. 
 Usage: autoplay.py YOUTUBE_URL | autoplay.py --play QUERY_OR_URL
        autoplay.py --search QUERY | autoplay.py --add play|next TRACK_JSON
-       autoplay.py --start | autoplay.py --resume SESSION_FILE | autoplay.py --save SESSION_FILE | autoplay.py --default-output CONFIG_TOML"""
-import json, os, re, subprocess, sys, tempfile, threading, time
+       autoplay.py --start | autoplay.py --resume SESSION_FILE | autoplay.py --save SESSION_FILE |
+       autoplay.py --check SESSION_FILE | autoplay.py --load FILE | autoplay.py --store FILE TEXT | autoplay.py --default-output CONFIG_TOML"""
+import json, os, re, stat, subprocess, sys, tempfile, threading, time
 
 YT = re.compile(r"(?:youtube\.com/watch\?(?:[^#]*&)?v=|youtu\.be/)([\w-]{11})(?![\w-])")
 
@@ -90,16 +91,39 @@ def session_tracks(session):
         index = 0
     return tracks, index
 
+def batches(tracks, limit=100_000):
+    """queue.add parameters, each small enough to be one command argument (Linux allows 128 KiB)."""
+    out, batch, size = [], [], 0
+    for track in tracks:
+        # surrogateescape: file names need not be valid UTF-8
+        length = len(json.dumps(track, ensure_ascii=False).encode(errors="surrogateescape")) + 2
+        if length > limit:
+            out.append(None)  # cannot be sent at all
+            continue
+        if size + length > limit:
+            out.append(batch)
+            batch, size = [], 0
+        batch.append(track)
+        size += length
+    return [b for b in out + [batch] if b]
+
 def resume(path):
-    with open(path) as f:
-        session = json.loads(f.read(8 << 20))
+    session = json.loads(read_own(path))
     tracks, index = session_tracks(session)
+    # prepare everything before the queue is cleared, so a failure here loses nothing
+    ready = batches(tracks)
+    sendable = [t for batch in ready for t in batch]
+    if sendable != tracks:
+        index = next((i for i, t in enumerate(sendable) if t == tracks[index]), 0)
+    tracks = sendable
     if not tracks:
         sys.exit("nothing to resume")
     start()
-    call = lambda method, params=None: run("cliamp", "remote", "call", method, *(["--params", json.dumps(params)] if params else []))
+    call = lambda method, params=None: run("cliamp", "remote", "call", method,
+                                           *(["--params", json.dumps(params, ensure_ascii=False)] if params else []))
     call("queue.clear")
-    call("queue.add", {"tracks": tracks})
+    for batch in ready:
+        call("queue.add", {"tracks": batch})
     call("queue.play", {"index": index})
     position = int(session.get("position") or 0)
     if position < 5:
@@ -124,19 +148,40 @@ def replace_file(path, text, mode=0o600):
         os.unlink(temp)
         raise
 
+def read_own(path, limit=8 << 20):
+    """One of the plugin's own files: a regular file of this user, never through a link."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as f:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise PermissionError(path + " is not the plugin's own file")
+        os.fchmod(fd, 0o600)  # older versions left it readable by others
+        data = f.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(path + " is too large")
+    return data.decode()
+
+def store(path, text):
+    """Replaces whatever is at the path, so a link there is never written through."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    replace_file(path, text)
+
 def save(path):
     """What is playing, with its file paths and titles, for this user only."""
     call = lambda method, params=None: json.loads(run("cliamp", "remote", "call", method, *(["--params", json.dumps(params)] if params else [])))
     state = call("state.get")
     index = state["queue"]["index"]
-    # shortcut: keeps at most 500 songs around the current one; page through queue.list if anyone needs more
-    queue = call("queue.list", {"offset": max(0, index - 100), "limit": 500})
-    at = index - queue.get("offset", 0)
-    items = queue.get("items") or []
+    # shortcut: keeps at most 500 songs around the current one; raise the pages if anyone needs more
+    first, items = max(0, index - 100), []
+    for offset in range(first, first + 500, 50):  # small pages: cliamp refuses replies over 1 MiB
+        page = call("queue.list", {"offset": offset, "limit": 50}).get("items") or []
+        items += page
+        if len(page) < 50:
+            break
+    at = index - first
     if not 0 <= at < len(items):
         sys.exit("nothing to save")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    replace_file(path, json.dumps({"tracks": items, "index": at, "position": state["player"]["position"]}))
+    store(path, json.dumps({"tracks": items, "index": at, "position": state["player"]["position"]}))
 
 def without_device(config):
     """cliamp's config minus the saved output device, so it follows the system again."""
@@ -165,15 +210,17 @@ def start():
     # bin/yt-dlp goes first on the player's PATH only, for faster song starts
     fast = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
     rate = system_rate()
-    subprocess.Popen(["cliamp", "--daemon", *(["--sample-rate", rate] if rate else [])], start_new_session=True,
+    player = subprocess.Popen(["cliamp", "--daemon", *(["--sample-rate", rate] if rate else [])], start_new_session=True,
                      env={**os.environ, "PATH": fast + os.pathsep + os.environ.get("PATH", "")},
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(50):
+    deadline = time.monotonic() + 10  # well inside the plugin's own timeout
+    while time.monotonic() < deadline:
         # its default list loads just after it answers; adding earlier would put ours ahead of it
         if up() and json.loads(run("cliamp", "queue", "--json")).get("items"):
             return
         time.sleep(0.1)
     if not up():
+        player.kill()  # it runs in its own session, so nothing else would stop it
         sys.exit("cliamp did not start")
 
 def search(query):
@@ -200,6 +247,12 @@ if __name__ == "__main__":
         default_output(sys.argv[2])
     elif sys.argv[1] == "--save":
         save(sys.argv[2])
+    elif sys.argv[1] == "--check":
+        sys.exit(0 if read_own(sys.argv[2]) else 1)
+    elif sys.argv[1] == "--load":
+        print(read_own(sys.argv[2], 65536))
+    elif sys.argv[1] == "--store":
+        store(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "--resume":
         resume(sys.argv[2])
     elif sys.argv[1] == "--start":
