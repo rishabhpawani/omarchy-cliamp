@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Append YouTube's Mix for the playing track to cliamp's queue. 
-Usage: autoplay.py PATH TITLE ARTIST | autoplay.py --play QUERY_OR_URL
+Usage: autoplay.py YOUTUBE_URL | autoplay.py --play QUERY_OR_URL
        autoplay.py --search QUERY | autoplay.py --add play|next TRACK_JSON
        autoplay.py --start | autoplay.py --resume SESSION_FILE | autoplay.py --default-output CONFIG_TOML"""
-import json, os, re, subprocess, sys, time
+import json, os, re, signal, subprocess, sys, threading, time
 
 YT = re.compile(r"(?:youtube\.com/watch\?(?:[^#]*&)?v=|youtu\.be/)([\w-]{11})(?![\w-])")
 
@@ -26,14 +26,45 @@ def pick(entries, queued, seed, limit=10):
                        "duration": int(secs), "stream": True})
     return tracks[:limit]
 
-def run(*cmd):
-    return subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=45).stdout
+def run(*cmd, timeout=45, limit=8 << 20):
+    """A command's output, with a deadline and a size limit."""
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True) as p:
+        expired = threading.Event()
+        def stop():  # the whole group, so a grandchild cannot hold the pipe open
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        clock = threading.Timer(timeout, lambda: (expired.set(), stop()))
+        clock.start()
+        try:
+            out = p.stdout.read(limit + 1)
+            if len(out) > limit:
+                stop()
+            code = p.wait()
+        finally:
+            clock.cancel()
+    if expired.is_set():
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    if len(out) > limit:
+        raise ValueError(cmd[0] + " sent too much")
+    if code:
+        raise subprocess.CalledProcessError(code, cmd)
+    return out.decode(errors="replace")
+
+def succeeds(*cmd):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 def ytdlp(target):
     return json.loads(run("yt-dlp", "--flat-playlist", "--playlist-end", "25", "-J", "--", target))["entries"]
 
-def main(path, title, artist):
-    seed = video_id(path) or ytdlp("ytsearch1:" + f"{artist} {title}".strip())[0]["id"]
+def main(path):
+    seed = video_id(path)
+    if not seed:  # never look a local song up online
+        return
     entries = ytdlp(f"https://www.youtube.com/watch?v={seed}&list=RD{seed}")
     queue = json.loads(run("cliamp", "queue", "--json"))
     items = queue.get("items") or []
@@ -81,7 +112,7 @@ def resume(path):
         player = json.loads(call("state.get"))["player"]
         if player["seekable"] and not player["buffering"]:
             # best effort: a stream that refuses to seek just plays from the start
-            subprocess.run(["cliamp", "remote", "call", "player.seek", f"position={position}"], capture_output=True)
+            succeeds("cliamp", "remote", "call", "player.seek", f"position={position}")
             return
         time.sleep(0.2)
 
@@ -100,7 +131,7 @@ def default_output(path):
 
 def start():
     """Start cliamp without a terminal if it is not running."""
-    up = lambda: subprocess.run(["cliamp", "status"], capture_output=True).returncode == 0
+    up = lambda: succeeds("cliamp", "status")
     if up():
         return
     # bin/yt-dlp goes first on the player's PATH only, for faster song starts
@@ -150,4 +181,4 @@ if __name__ == "__main__":
     elif sys.argv[1] == "--add" and sys.argv[2] in ("play", "next"):
         add(sys.argv[2], sys.argv[3])
     else:
-        main(*sys.argv[1:4])
+        main(sys.argv[1])

@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell.Io
 
 // One `cliamp remote call` at a time; a newer request replaces a waiting one.
 Item {
@@ -9,25 +8,24 @@ Item {
 
   function call(method, params) {
     next = ["cliamp", "remote", "call", method].concat(params ? ["--params", JSON.stringify(params)] : [])
-    if (!proc.running) flush()
+    if (!job.running) flush()
   }
   function flush() {
     if (!next) return
-    proc.command = next
+    job.command = next
     next = null
-    proc.running = true
+    job.running = true
   }
 
-  Process {
-    id: proc
-    stdout: StdioCollector {
-      onStreamFinished: {
-        // a failed call still answers, so the view can stop waiting
-        var data = {}
-        try { data = JSON.parse(text) } catch (e) {}
-        root.done(data)
-      }
+  Job {
+    id: job
+    timeout: 30000
+    onFinished: function(code, text) {
+      // a failed call still answers, so the view can stop waiting
+      var data = {}
+      try { data = JSON.parse(text) } catch (e) {}
+      root.done(data)
+      Qt.callLater(root.flush)
     }
-    onExited: Qt.callLater(root.flush)
   }
 }

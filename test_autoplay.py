@@ -36,3 +36,20 @@ from autoplay import without_device
 assert without_device('theme = "x"\naudio_device = "a"\n[s]\nk = 1\n') == 'theme = "x"\n[s]\nk = 1\n'
 assert without_device("theme = 1\n") == "theme = 1\n"
 print("output ok")
+
+import subprocess, sys
+import autoplay
+
+assert autoplay.run("echo", "hi") == "hi\n"
+for args, kw, error in ((["yes"], {"limit": 1000}, ValueError),
+                        (["sh", "-c", "sleep 9"], {"timeout": 0.3}, subprocess.TimeoutExpired),
+                        (["false"], {}, subprocess.CalledProcessError)):
+    try:
+        autoplay.run(*args, **kw)
+        raise AssertionError(args)
+    except error:
+        pass
+# a local song is never looked up online
+autoplay.ytdlp = lambda target: sys.exit("looked up " + target)
+autoplay.main("/home/me/song.flac")
+print("limits ok")

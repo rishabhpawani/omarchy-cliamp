@@ -8,6 +8,7 @@ Item {
 
   property var player: null // last state from cliamp; null when it is not running
   property bool autoplay: true
+  property bool settingsLoaded: false
   property bool fetching: extender.running
   property bool failed: false
   property int visStyle: 0
@@ -24,7 +25,7 @@ Item {
   property string pendingFrom: ""
   readonly property bool loading: pending || player?.player.buffering === true
 
-  function command(args) { Quickshell.execDetached(["cliamp"].concat(args)) }
+  function command(args) { Quickshell.execDetached(["timeout", "30", "cliamp"].concat(args)) }
 
   function expectSong() {
     pendingFrom = String(player?.track?.path ?? "")
@@ -82,10 +83,11 @@ Item {
     resumer.running = true
   }
 
-  Process {
+  Job {
     id: resumer
+    timeout: 90000
     command: ["python3", root.script, "--resume", root.sessionFile]
-    onExited: function(code) { if (code !== 0) root.pending = false }
+    onFinished: function(code) { if (code !== 0) root.pending = false }
   }
   FileView {
     id: session
@@ -151,16 +153,18 @@ Item {
     results = []
   }
 
+  // only a song that already streams from YouTube; names of other songs never leave the machine
+  readonly property var youtube: /^https?:\/\/((www|m|music)\.)?(youtube\.com\/watch\?|youtu\.be\/)/
+
   function maybeExtend() {
-    if (!autoplay || extender.running || !player || !player.track) return
+    if (!settingsLoaded || !autoplay || extender.running || !player || !player.track) return
     var q = player.queue
     var t = player.track
     if (player.player.state !== "playing" || t.live || q.repeat !== "off") return
-    if (q.index !== q.length - 1 || t.path === lastSeed) return
+    if (q.index !== q.length - 1 || t.path === lastSeed || !youtube.test(String(t.path))) return
     lastSeed = t.path
     failed = false
-    extender.command = ["python3", script,
-                        String(t.path), String(t.title || ""), String(t.artist || "")]
+    extender.command = ["python3", script, String(t.path)]
     extender.running = true
   }
 
@@ -175,6 +179,14 @@ Item {
         root.visStyle = Number(s.visStyle) || 0
         root.visOn = s.visOn !== false
       } catch (e) {}
+      root.settingsLoaded = true
+      root.maybeExtend()
+    }
+    // no saved file yet: the defaults are the choice
+    onLoadFailed: function(error) {
+      if (error !== FileViewError.FileNotFound) root.autoplay = false
+      root.settingsLoaded = true
+      root.maybeExtend()
     }
   }
 
@@ -236,9 +248,14 @@ Item {
   Socket {
     id: link
     path: root.socketPath
-    parser: SplitParser { onRead: function(line) { root.receive(line) } }
+    parser: Capped {
+      id: incoming
+      onRead: lines().forEach(line => root.receive(line))
+      onOverflowed: link.connected = false
+    }
     onConnectedChanged: {
       root.awaitingBands = false
+      incoming.take()
       if (connected) root.request("state", "events.subscribe", { topics: ["state"] })
       else root.player = null
     }
@@ -254,22 +271,20 @@ Item {
 
   Timer { id: giveUp; interval: 30000; onTriggered: root.pending = false }
 
-  Process {
+  Job {
     id: finder
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { root.results = JSON.parse(text) } catch (e) {}
-      }
-    }
-    onExited: function(code) {
+    timeout: 90000
+    onFinished: function(code, text) {
+      try { if (code === 0) root.results = JSON.parse(text) } catch (e) {}
       root.searchFailed = code !== 0
       if (code !== 0) root.pending = false
     }
   }
 
-  Process {
+  Job {
     id: extender
-    onExited: function(code) {
+    timeout: 120000
+    onFinished: function(code) {
       root.failed = code !== 0
       root.maybeExtend()
     }
