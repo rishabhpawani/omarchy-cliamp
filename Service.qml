@@ -7,7 +7,8 @@ Item {
   id: root
 
   property var player: null // last state from cliamp; null when it is not running
-  property bool autoplay: true
+  // off until the user switches it on
+  property bool autoplay: false
   property bool settingsLoaded: false
   property bool fetching: extender.running
   property bool failed: false
@@ -33,7 +34,8 @@ Item {
     giveUp.restart()
   }
 
-  function start() { Quickshell.execDetached(["python3", script, "--start"]) }
+  function helper(args) { Quickshell.execDetached(["timeout", "--kill-after=2", "60", "python3", script].concat(args)) }
+  function start() { helper(["--start"]) }
 
   function call(method, params) {
     if (["player.next", "player.prev", "queue.play", "queue.load"].indexOf(method) !== -1) expectSong()
@@ -54,7 +56,7 @@ Item {
   function setOutput(name) {
     outputDevice = name
     if (name) call("device.set", { name: name })
-    else Quickshell.execDetached(["python3", script, "--default-output", configFile])
+    else helper(["--default-output", configFile])
   }
   FileView {
     id: config
@@ -85,7 +87,7 @@ Item {
 
   Job {
     id: resumer
-    timeout: 90000
+    seconds: 90
     command: ["python3", root.script, "--resume", root.sessionFile]
     onFinished: function(code) { if (code !== 0) root.pending = false }
   }
@@ -149,7 +151,7 @@ Item {
 
   function add(mode, track) {
     if (mode === "play") expectSong()
-    Quickshell.execDetached(["python3", script, "--add", mode, JSON.stringify(track)])
+    helper(["--add", mode, JSON.stringify(track)])
     results = []
   }
 
@@ -175,19 +177,14 @@ Item {
     onLoaded: {
       try {
         var s = JSON.parse(text())
-        root.autoplay = s.autoplay !== false
+        root.autoplay = s.autoplay === true
         root.visStyle = Number(s.visStyle) || 0
         root.visOn = s.visOn !== false
       } catch (e) {}
       root.settingsLoaded = true
       root.maybeExtend()
     }
-    // no saved file yet: the defaults are the choice
-    onLoadFailed: function(error) {
-      if (error !== FileViewError.FileNotFound) root.autoplay = false
-      root.settingsLoaded = true
-      root.maybeExtend()
-    }
+    onLoadFailed: root.settingsLoaded = true
   }
 
   // One connection to cliamp's control socket (protocol 3, one JSON object a line),
@@ -273,7 +270,7 @@ Item {
 
   Job {
     id: finder
-    timeout: 90000
+    seconds: 90
     onFinished: function(code, text) {
       try { if (code === 0) root.results = JSON.parse(text) } catch (e) {}
       root.searchFailed = code !== 0
@@ -283,7 +280,7 @@ Item {
 
   Job {
     id: extender
-    timeout: 120000
+    seconds: 120
     onFinished: function(code) {
       root.failed = code !== 0
       root.maybeExtend()

@@ -3,7 +3,7 @@
 Usage: autoplay.py YOUTUBE_URL | autoplay.py --play QUERY_OR_URL
        autoplay.py --search QUERY | autoplay.py --add play|next TRACK_JSON
        autoplay.py --start | autoplay.py --resume SESSION_FILE | autoplay.py --default-output CONFIG_TOML"""
-import json, os, re, signal, subprocess, sys, threading, time
+import json, os, re, subprocess, sys, tempfile, threading, time
 
 YT = re.compile(r"(?:youtube\.com/watch\?(?:[^#]*&)?v=|youtu\.be/)([\w-]{11})(?![\w-])")
 
@@ -28,19 +28,15 @@ def pick(entries, queued, seed, limit=10):
 
 def run(*cmd, timeout=45, limit=8 << 20):
     """A command's output, with a deadline and a size limit."""
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True) as p:
+    # helpers stay in our process group, so the plugin's timeout(1) stops them with us
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
         expired = threading.Event()
-        def stop():  # the whole group, so a grandchild cannot hold the pipe open
-            try:
-                os.killpg(p.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        clock = threading.Timer(timeout, lambda: (expired.set(), stop()))
+        clock = threading.Timer(timeout, lambda: (expired.set(), p.kill()))
         clock.start()
         try:
             out = p.stdout.read(limit + 1)
             if len(out) > limit:
-                stop()
+                p.kill()
             code = p.wait()
         finally:
             clock.cancel()
@@ -96,7 +92,7 @@ def session_tracks(session):
 
 def resume(path):
     with open(path) as f:
-        session = json.load(f)
+        session = json.loads(f.read(8 << 20))
     tracks, index = session_tracks(session)
     if not tracks:
         sys.exit("nothing to resume")
@@ -123,11 +119,22 @@ def without_device(config):
 def default_output(path):
     run("cliamp", "remote", "call", "device.set", "--params",
         json.dumps({"name": run("pactl", "get-default-sink").strip()}))
+    rewrite(path, without_device)
+
+def rewrite(path, change):
+    """Replace a file through a new, unguessable temporary file beside it."""
+    path = os.path.realpath(path)  # a symlinked config stays a symlink
     with open(path) as f:
-        config = f.read()
-    with open(path + ".tmp", "w") as f:
-        f.write(without_device(config))
-    os.replace(path + ".tmp", path)
+        text = change(f.read())
+    fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".config-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.chmod(temp, os.stat(path).st_mode & 0o777)
+        os.replace(temp, path)
+    except BaseException:
+        os.unlink(temp)
+        raise
 
 def start():
     """Start cliamp without a terminal if it is not running."""

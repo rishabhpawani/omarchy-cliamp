@@ -53,3 +53,14 @@ for args, kw, error in ((["yes"], {"limit": 1000}, ValueError),
 autoplay.ytdlp = lambda target: sys.exit("looked up " + target)
 autoplay.main("/home/me/song.flac")
 print("limits ok")
+
+import os, tempfile
+with tempfile.TemporaryDirectory() as d:
+    victim, config = os.path.join(d, "victim"), os.path.join(d, "config.toml")
+    open(victim, "w").write("keep")
+    open(config, "w").write('audio_device = "a"\nk = 1\n')
+    os.symlink(victim, config + ".tmp")  # a planted link is left alone
+    autoplay.rewrite(config, autoplay.without_device)
+    assert open(victim).read() == "keep" and open(config).read() == "k = 1\n"
+    assert sorted(os.listdir(d)) == ["config.toml", "config.toml.tmp", "victim"]
+print("rewrite ok")

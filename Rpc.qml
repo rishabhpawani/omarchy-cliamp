@@ -19,7 +19,7 @@ Item {
 
   Job {
     id: job
-    timeout: 30000
+    seconds: 30
     onFinished: function(code, text) {
       // a failed call still answers, so the view can stop waiting
       var data = {}

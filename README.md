@@ -15,7 +15,7 @@ Search, play and keep listening, straight from the Omarchy bar.
 
 ## Why this one
 
-- **It never runs out of music.** When the last song in your queue starts and it is a YouTube song, related songs from YouTube's Mix are added, the way YouTube autoplay works.
+- **It never runs out of music.** Switch Autoplay on and, when the last song in your queue starts and it is a YouTube song, related songs from YouTube's Mix are added, the way YouTube autoplay works.
 - **No terminal to keep open.** The popup starts cliamp in the background, and can pick up where you left off.
 - **Faster song starts.** About 3.8 s instead of 15–20 s in [our tests](docs/RESEARCH.md#why-songs-were-slow-to-start).
 - **Everything in one popup.** Queue, browse, lyrics, equalizer and keyboard control.
@@ -121,7 +121,7 @@ So roughly **65–85 MB while playing**. The plugin talks to cliamp over its con
 - Cover art for YouTube songs is loaded from `i.ytimg.com`.
 - Lyrics, radio and podcasts are fetched by cliamp itself.
 
-Turn autoplay off with the switch on the Playing page.
+Autoplay is off until you turn it on with the switch on the Playing page.
 
 ## Good to know
 
