@@ -12,6 +12,12 @@ Item {
   property bool reported: true
   signal finished(int code, string text)
 
+  // start through here: a launch that fails changes nothing else to report from
+  function start() {
+    reported = false
+    proc.running = true
+  }
+
   function report(code) {
     if (reported) return
     reported = true
@@ -25,10 +31,7 @@ Item {
     command: ["timeout", "--kill-after=2", String(root.seconds)].concat(root.command)
     stdout: Capped { id: collected; onOverflowed: proc.signal(15) }
     onExited: function(code) { root.report(code) }
-    onRunningChanged: {
-      if (running) root.reported = false
-      // a launch that failed never "exits", so answer for it
-      else Qt.callLater(() => root.report(1))
-    }
+    // a launch that failed never "exits", so answer for it
+    onRunningChanged: if (!running) Qt.callLater(() => root.report(1))
   }
 }

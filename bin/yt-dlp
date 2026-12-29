@@ -7,7 +7,7 @@ normal yt-dlp whenever it delivers nothing.
 shortcut: a download that fails part-way is not retried; YouTube may also change
 which client skips the wait.
 """
-import os, shutil, subprocess, sys
+import ctypes, os, shutil, signal, subprocess, sys
 
 here = os.path.dirname(os.path.realpath(__file__))
 path = os.pathsep.join(d for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.realpath(d) != here)
@@ -19,8 +19,11 @@ def plays_youtube(args):
     return "-f" in args and ("youtube.com/watch" in args[-1] or "youtu.be/" in args[-1])
 
 if plays_youtube(args):
+    libc = ctypes.CDLL(None)
     fast = subprocess.Popen([real, "--extractor-args", "youtube:player_client=visionos", *args],
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            # die with this wrapper, however cliamp stops it (1 is PR_SET_PDEATHSIG)
+                            preexec_fn=lambda: libc.prctl(1, signal.SIGKILL))
     chunk = fast.stdout.read1(65536)
     if chunk:
         try:

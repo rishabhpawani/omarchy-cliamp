@@ -43,5 +43,7 @@
   "playlist.added": "プレイリストに追加しました",
   "resume": "前回の続きを再生",
   "other": "他で再生中",
-  "output.default": "システムの既定"
+  "output.default": "システムの既定",
+  "lyrics.consent": "歌詞は曲名とアーティスト名でオンライン検索します。",
+  "lyrics.enable": "歌詞をオンにする"
 }

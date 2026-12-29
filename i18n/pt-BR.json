@@ -44,5 +44,7 @@
   "playlist.added": "Adicionada à playlist",
   "resume": "Retomar a última sessão",
   "other": "Também tocando",
-  "output.default": "Padrão do sistema"
+  "output.default": "Padrão do sistema",
+  "lyrics.consent": "As letras são buscadas online pelo título e artista.",
+  "lyrics.enable": "Ativar letras"
 }

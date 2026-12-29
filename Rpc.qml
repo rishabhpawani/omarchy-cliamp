@@ -14,7 +14,7 @@ Item {
     if (!next) return
     job.command = next
     next = null
-    job.running = true
+    job.start()
   }
 
   Job {

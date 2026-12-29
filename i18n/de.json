@@ -44,5 +44,7 @@
   "playlist.added": "Zur Playlist hinzugefügt",
   "resume": "Letzte Sitzung fortsetzen",
   "other": "Läuft auch",
-  "output.default": "Systemstandard"
+  "output.default": "Systemstandard",
+  "lyrics.consent": "Liedtexte werden online anhand von Titel und Interpret gesucht.",
+  "lyrics.enable": "Liedtexte aktivieren"
 }

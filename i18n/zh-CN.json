@@ -43,5 +43,7 @@
   "playlist.added": "已添加到播放列表",
   "resume": "继续上次播放",
   "other": "其他播放中",
-  "output.default": "系统默认"
+  "output.default": "系统默认",
+  "lyrics.consent": "歌词会使用歌曲名和歌手在线搜索。",
+  "lyrics.enable": "开启歌词"
 }

@@ -119,7 +119,8 @@ So roughly **65–85 MB while playing**. The plugin talks to cliamp over its con
 - Search, autoplay and playback use YouTube through `yt-dlp`.
 - Autoplay only continues from songs that already stream from YouTube. Titles and artists of local files, radio and other sources are never sent there.
 - Cover art for YouTube songs is loaded from `i.ytimg.com`.
-- Lyrics, radio and podcasts are fetched by cliamp itself.
+- Lyrics are off until you turn them on in the Lyrics tab; cliamp then looks them up online by title and artist, including for local songs.
+- Radio and podcasts are fetched by cliamp itself.
 
 Autoplay is off until you turn it on with the switch on the Playing page.
 

@@ -44,5 +44,7 @@
   "playlist.added": "Añadida a la lista",
   "resume": "Reanudar la última sesión",
   "other": "También suena",
-  "output.default": "Predeterminada del sistema"
+  "output.default": "Predeterminada del sistema",
+  "lyrics.consent": "Las letras se buscan en internet con el título y el artista.",
+  "lyrics.enable": "Activar las letras"
 }

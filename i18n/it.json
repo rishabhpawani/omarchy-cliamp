@@ -44,5 +44,7 @@
   "playlist.added": "Aggiunto alla playlist",
   "resume": "Riprendi l'ultima sessione",
   "other": "In riproduzione anche",
-  "output.default": "Predefinita di sistema"
+  "output.default": "Predefinita di sistema",
+  "lyrics.consent": "I testi vengono cercati online usando titolo e artista.",
+  "lyrics.enable": "Attiva i testi"
 }

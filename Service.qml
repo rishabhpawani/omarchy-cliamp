@@ -9,6 +9,8 @@ Item {
   property var player: null // last state from cliamp; null when it is not running
   // off until the user switches it on
   property bool autoplay: false
+  // lyrics are looked up online by song name, so only once the user asks
+  property bool lyricsOnline: false
   property bool settingsLoaded: false
   property bool fetching: extender.running
   property bool failed: false
@@ -26,7 +28,7 @@ Item {
   property string pendingFrom: ""
   readonly property bool loading: pending || player?.player.buffering === true
 
-  function command(args) { Quickshell.execDetached(["timeout", "30", "cliamp"].concat(args)) }
+  function command(args) { Quickshell.execDetached(["timeout", "--kill-after=2", "30", "cliamp"].concat(args)) }
 
   function expectSong() {
     pendingFrom = String(player?.track?.path ?? "")
@@ -58,13 +60,15 @@ Item {
     if (name) call("device.set", { name: name })
     else helper(["--default-output", configFile])
   }
-  FileView {
-    id: config
-    path: root.configFile
-    printErrors: false
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.outputDevice = /^audio_device\s*=\s*"([^"]*)"/m.exec(text())?.[1] ?? ""
+  function readOutput() { configReader.start() }
+  Job {
+    id: configReader
+    seconds: 10
+    limit: 1048576
+    command: ["cat", "--", root.configFile]
+    onFinished: function(code, text) {
+      if (code === 0) root.outputDevice = /^audio_device\s*=\s*"([^"]*)"/m.exec(text)?.[1] ?? ""
+    }
   }
 
   // What was playing, so it can be picked up again after cliamp quits.
@@ -82,7 +86,7 @@ Item {
   }
   function resume() {
     expectSong()
-    resumer.running = true
+    resumer.start()
   }
 
   Job {
@@ -91,11 +95,19 @@ Item {
     command: ["python3", root.script, "--resume", root.sessionFile]
     onFinished: function(code) { if (code !== 0) root.pending = false }
   }
+  // holds file paths and titles, so it is for this user only
   FileView {
     id: session
     path: root.sessionFile
+    preload: false
     printErrors: false
-    onLoaded: root.resumable = true
+    onSaved: Quickshell.execDetached(["timeout", "10", "chmod", "600", root.sessionFile])
+  }
+  Job {
+    id: sessionCheck
+    seconds: 10
+    command: ["test", "-s", root.sessionFile]
+    onFinished: function(code) { if (code === 0) root.resumable = true }
   }
   Timer { id: saveSoon; interval: 2000; onTriggered: root.saveSession() }
   Timer {
@@ -118,6 +130,11 @@ Item {
     function open(): void { root.openRequested() }
   }
 
+  function enableLyrics() {
+    lyricsOnline = true
+    save()
+  }
+
   function setVisStyle(style) {
     visStyle = style
     save()
@@ -136,7 +153,7 @@ Item {
     save()
   }
 
-  function save() { saved.setText(JSON.stringify({ autoplay: autoplay, visStyle: visStyle, visOn: visOn })) }
+  function save() { saved.setText(JSON.stringify({ autoplayOptIn: autoplay, lyricsOptIn: lyricsOnline, visStyle: visStyle, visOn: visOn })) }
 
   // a URL plays straight away; words list the matches to choose from
   function find(query) {
@@ -146,7 +163,7 @@ Item {
     var url = /^https?:\/\//.test(query)
     finder.command = ["python3", script, url ? "--play" : "--search", query]
     if (url) expectSong()
-    finder.running = true
+    finder.start()
   }
 
   function add(mode, track) {
@@ -167,24 +184,36 @@ Item {
     lastSeed = t.path
     failed = false
     extender.command = ["python3", script, String(t.path)]
-    extender.running = true
+    extender.start()
   }
 
   FileView {
     id: saved
     path: root.stateFile
+    preload: false
     printErrors: false
-    onLoaded: {
+  }
+  Job {
+    id: preferences
+    seconds: 10
+    limit: 65536
+    command: ["cat", "--", root.stateFile]
+    // missing or unreadable: everything that goes online stays off
+    onFinished: function(code, text) {
       try {
-        var s = JSON.parse(text())
-        root.autoplay = s.autoplay === true
+        var s = JSON.parse(text)
+        root.autoplay = s.autoplayOptIn === true
+        root.lyricsOnline = s.lyricsOptIn === true
         root.visStyle = Number(s.visStyle) || 0
         root.visOn = s.visOn !== false
       } catch (e) {}
       root.settingsLoaded = true
       root.maybeExtend()
     }
-    onLoadFailed: root.settingsLoaded = true
+  }
+  Component.onCompleted: {
+    preferences.start()
+    sessionCheck.start()
   }
 
   // One connection to cliamp's control socket (protocol 3, one JSON object a line),

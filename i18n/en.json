@@ -44,5 +44,7 @@
   "playlist.added": "Added to playlist",
   "resume": "Resume last session",
   "other": "Also playing",
-  "output.default": "System default"
+  "output.default": "System default",
+  "lyrics.consent": "Lyrics are looked up online using the song's title and artist.",
+  "lyrics.enable": "Turn on lyrics"
 }

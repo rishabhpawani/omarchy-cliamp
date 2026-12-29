@@ -84,8 +84,9 @@ FocusScope {
       if (!source) providerRpc.call("provider.list")
     } else if (tab === 3) {
       lyrics = []
-      lyricsLoading = !!track
-      if (track) lyricsRpc.call("lyrics.get")
+      var ask = !!track && service?.lyricsOnline === true
+      lyricsLoading = ask
+      if (ask) lyricsRpc.call("lyrics.get")
     } else if (tab === 4) {
       eqRpc.call("eq.get")
     }
@@ -96,7 +97,7 @@ FocusScope {
     helpOpen = false
     sheet = shownSheet = kind
     sheetList.currentIndex = 0
-    if (kind === "output") deviceRpc.call("device.list")
+    if (kind === "output") { service.readOutput(); deviceRpc.call("device.list") }
     else localRpc.call("provider.playlists", { provider: "local", limit: 100 })
   }
   function closeSheet() {
@@ -789,7 +790,20 @@ FocusScope {
             Behavior on opacity { NumberAnimation { duration: Style.duration(200) } }
           }
         }
-        Empty { visible: !root.lyrics.length && !root.lyricsLoading; text: strings.t("lyrics.none") }
+        Empty { visible: !root.lyrics.length && !root.lyricsLoading && root.service?.lyricsOnline === true; text: strings.t("lyrics.none") }
+        Column {
+          anchors.centerIn: parent
+          width: parent.width - Style.space(32)
+          spacing: Style.space(12)
+          visible: root.service?.lyricsOnline !== true
+          Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: strings.t("lyrics.consent") }
+          Control {
+            anchors.horizontalCenter: parent.horizontalCenter
+            iconText: "󰗊"
+            text: strings.t("lyrics.enable")
+            onClicked: { root.service.enableLyrics(); root.refresh() }
+          }
+        }
       }
 
       Page {

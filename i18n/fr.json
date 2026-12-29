@@ -44,5 +44,7 @@
   "playlist.added": "Ajouté à la playlist",
   "resume": "Reprendre la dernière session",
   "other": "Aussi en cours",
-  "output.default": "Sortie par défaut du système"
+  "output.default": "Sortie par défaut du système",
+  "lyrics.consent": "Les paroles sont recherchées en ligne avec le titre et l'artiste.",
+  "lyrics.enable": "Activer les paroles"
 }

@@ -43,5 +43,7 @@
   "playlist.added": "재생목록에 추가됨",
   "resume": "지난 세션 이어 듣기",
   "other": "다른 곳에서 재생 중",
-  "output.default": "시스템 기본값"
+  "output.default": "시스템 기본값",
+  "lyrics.consent": "가사는 곡 제목과 아티스트로 온라인에서 검색합니다.",
+  "lyrics.enable": "가사 켜기"
 }

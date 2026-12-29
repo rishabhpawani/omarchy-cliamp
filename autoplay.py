@@ -125,7 +125,10 @@ def rewrite(path, change):
     """Replace a file through a new, unguessable temporary file beside it."""
     path = os.path.realpath(path)  # a symlinked config stays a symlink
     with open(path) as f:
-        text = change(f.read())
+        text = f.read((1 << 20) + 1)
+    if len(text) > 1 << 20:
+        raise ValueError(path + " is too large")
+    text = change(text)
     fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".config-")
     try:
         with os.fdopen(fd, "w") as f:
