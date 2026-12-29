@@ -1,25 +1,25 @@
 # Research notes
 
-Done on 26 December 2026, before publishing.
+Done on 26 December 2026, before publishing. Seven more projects were added on 29 December.
 
 ## What other projects offer
 
-We read the code of 22 cliamp widgets and apps for Omarchy, plus 3 cliamp autoplay add-ons. Nothing was run, so `–` means we found no evidence, not proof that a feature is missing. These projects change; please check them directly, and open an issue if we got something wrong.
+We read the code of 29 cliamp widgets and apps for Omarchy, plus 3 cliamp autoplay add-ons. Nothing was run, so `–` means we found no evidence, not proof that a feature is missing. These projects change; please check them directly, and open an issue if we got something wrong.
 
-| Feature | Others that have it fully (of 22) |
+| Feature | Others that have it fully (of 29) |
 |---|---:|
-| Play, pause, next, previous | 20 |
-| Shuffle and repeat | 14 |
-| Seek / volume | 12 / 14 |
-| Visualizer | 12 |
+| Play, pause, next, previous | 25 |
+| Shuffle and repeat | 17 |
+| Seek / volume | 15 / 17 |
+| Visualizer | 18 |
 | Song search | 10 |
-| Starts without a terminal | 9 |
-| Keyboard control | 9 |
-| Album art | 8 |
-| Browse playlists or radio | 7 |
+| Starts without a terminal | 11 |
+| Keyboard control | 11 |
+| Album art | 13 |
+| Browse playlists or radio | 8 |
 | Queue view and editing | 6 |
-| Favorites or history | 4 |
-| Lyrics / translations | 3 / 3 |
+| Favorites or history | 5 |
+| Lyrics / translations | 4 / 3 |
 | Paste a URL | 2 |
 | Equalizer controls | 1 |
 | Autoplay related songs | 0 |
@@ -52,6 +52,13 @@ The three autoplay add-ons ([yt-radio](https://github.com/Cache21/cliamp-plugin-
 | RobbieUK1/omarchy-cliamp | yes | – | – | yes | – | – | – | – | – | – | – | yes | – | – | yes | yes | – |
 | mapennbsd/omarchy-cliamp-vis | yes | – | – | – | – | – | – | – | yes | – | – | – | – | – | – | part | – |
 | alexwest1981/CliampBar | yes | part | yes | – | – | – | – | yes | yes | yes | – | – | part | yes | – | – | – |
+| ehlxr/omarchy-cliampui | yes | yes | yes | part | – | part | – | yes | yes | yes | yes | part | – | yes | – | yes | part |
+| gaboxarg/cliamp-widget | yes | – | part | part | – | – | – | part | – | yes | – | part | – | – | – | – | – |
+| ollieedgeley/quickshell-cliamp-visualiser | – | – | – | – | – | – | – | – | yes | – | – | – | – | – | – | – | – |
+| resn3t/humline | yes | yes | yes | – | – | – | – | – | yes | yes | – | yes | – | yes | part | yes | – |
+| RidgetopAi/wobble-party | – | – | – | – | – | – | – | – | yes | yes | – | – | – | – | – | part | – |
+| ShravyaKudlu/omarchy-plugin-resonance | yes | – | – | part | – | – | – | yes | yes | yes | – | part | – | part | yes | part | – |
+| swapnasishg/omarchy-cliamp | yes | yes | yes | – | – | part | – | – | yes | – | – | – | – | yes | – | – | part |
 
 Notes on this plugin's row: album art covers YouTube songs and local cover files; translations are 10 languages.
 

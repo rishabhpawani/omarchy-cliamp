@@ -37,5 +37,12 @@
   "close": "Suche schließen",
   "mute": "Stumm",
   "autoplay": "Autoplay",
-  "loading": "Wird geladen…"
+  "loading": "Wird geladen…",
+  "output": "Audioausgabe",
+  "playlist": "Zur Playlist hinzufügen",
+  "playlist.new": "Name der neuen Playlist",
+  "playlist.added": "Zur Playlist hinzugefügt",
+  "resume": "Letzte Sitzung fortsetzen",
+  "other": "Läuft auch",
+  "output.default": "Systemstandard"
 }

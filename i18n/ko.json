@@ -36,5 +36,12 @@
   "close": "검색 닫기",
   "mute": "음소거",
   "autoplay": "자동 재생",
-  "loading": "불러오는 중…"
+  "loading": "불러오는 중…",
+  "output": "오디오 출력",
+  "playlist": "재생목록에 추가",
+  "playlist.new": "새 재생목록 이름",
+  "playlist.added": "재생목록에 추가됨",
+  "resume": "지난 세션 이어 듣기",
+  "other": "다른 곳에서 재생 중",
+  "output.default": "시스템 기본값"
 }

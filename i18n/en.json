@@ -37,5 +37,12 @@
   "close": "Close search",
   "mute": "Mute",
   "autoplay": "Autoplay",
-  "loading": "Loading…"
+  "loading": "Loading…",
+  "output": "Audio output",
+  "playlist": "Add to playlist",
+  "playlist.new": "New playlist name",
+  "playlist.added": "Added to playlist",
+  "resume": "Resume last session",
+  "other": "Also playing",
+  "output.default": "System default"
 }

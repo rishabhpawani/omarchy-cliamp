@@ -37,5 +37,12 @@
   "close": "Fermer la recherche",
   "mute": "Muet",
   "autoplay": "Lecture auto",
-  "loading": "Chargement…"
+  "loading": "Chargement…",
+  "output": "Sortie audio",
+  "playlist": "Ajouter à une playlist",
+  "playlist.new": "Nom de la nouvelle playlist",
+  "playlist.added": "Ajouté à la playlist",
+  "resume": "Reprendre la dernière session",
+  "other": "Aussi en cours",
+  "output.default": "Sortie par défaut du système"
 }

@@ -23,3 +23,16 @@ assert ns["plays_youtube"](["-f", "x", "--simulate", "--print", "urls", "--", y]
 assert not ns["plays_youtube"](["--flat-playlist", "-j", "--", y])
 assert not ns["plays_youtube"](["-f", "x", "-o", "-", "--", "https://soundcloud.com/a/b"])
 print("wrapper ok")
+
+from autoplay import session_tracks
+
+assert session_tracks({"tracks": [{"path": "a", "junk": 1}, {"title": "no path"}], "index": 9}) == ([{"path": "a"}], 0)
+assert session_tracks({"tracks": [{"path": "a"}, {"path": "b"}], "index": 1})[1] == 1
+assert session_tracks({}) == ([], 0)
+print("session ok")
+
+from autoplay import without_device
+
+assert without_device('theme = "x"\naudio_device = "a"\n[s]\nk = 1\n') == 'theme = "x"\n[s]\nk = 1\n'
+assert without_device("theme = 1\n") == "theme = 1\n"
+print("output ok")

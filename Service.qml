@@ -47,6 +47,73 @@ Item {
     maybeExtend()
   }
 
+  // cliamp reports the system default as "active" even after a switch, so read its own setting
+  property string outputDevice: ""
+  readonly property string configFile: socketPath.replace(/cliamp\.sock$/, "config.toml")
+  function setOutput(name) {
+    outputDevice = name
+    if (name) call("device.set", { name: name })
+    else Quickshell.execDetached(["python3", script, "--default-output", configFile])
+  }
+  FileView {
+    id: config
+    path: root.configFile
+    printErrors: false
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: root.outputDevice = /^audio_device\s*=\s*"([^"]*)"/m.exec(text())?.[1] ?? ""
+  }
+
+  // What was playing, so it can be picked up again after cliamp quits.
+  readonly property string sessionFile: stateFile + "-session.json"
+  property bool resumable: false
+  property var sessionQueue: null
+  property string sessionKey: ""
+  signal openRequested()
+
+  // shortcut: keeps at most 500 songs around the current one; page through queue.list if anyone needs more
+  function saveSession() {
+    var state = player?.player.state
+    if (state !== "playing" && state !== "paused") return
+    request("session-queue", "queue.list", { offset: Math.max(0, player.queue.index - 100), limit: 500 })
+  }
+  function resume() {
+    expectSong()
+    resumer.running = true
+  }
+
+  Process {
+    id: resumer
+    command: ["python3", root.script, "--resume", root.sessionFile]
+    onExited: function(code) { if (code !== 0) root.pending = false }
+  }
+  FileView {
+    id: session
+    path: root.sessionFile
+    printErrors: false
+    onLoaded: root.resumable = true
+  }
+  Timer { id: saveSoon; interval: 2000; onTriggered: root.saveSession() }
+  Timer {
+    interval: 15000
+    repeat: true
+    running: root.player?.player.state === "playing"
+    onTriggered: root.saveSession()
+  }
+
+  // keybindings: omarchy-shell cliamp <command>
+  IpcHandler {
+    target: "cliamp"
+    function toggle(): void { root.call("player.toggle") }
+    function next(): void { root.call("player.next") }
+    function previous(): void { root.call("player.prev") }
+    function shuffle(): void { root.call("queue.shuffle") }
+    function repeat(): void { root.call("queue.repeat") }
+    function favorite(): void { root.call("track.favorite") }
+    function autoplay(): void { root.setAutoplay(!root.autoplay) }
+    function open(): void { root.openRequested() }
+  }
+
   function setVisStyle(style) {
     visStyle = style
     save()
@@ -60,7 +127,7 @@ Item {
   // bars, mirrored, dots, off
   function cycleVis() {
     if (!visOn) { visStyle = 0; visOn = true }
-    else if (visStyle === 2) visOn = false
+    else if (visStyle === 7) visOn = false
     else visStyle += 1
     save()
   }
@@ -139,6 +206,16 @@ Item {
       if (message.ok) bands = message.result.bands
     } else if (message.id === "position") {
       if (message.ok) positionRead(message.result.player.position)
+    } else if (message.id === "session-queue") {
+      if (!message.ok || !message.result.items?.length) return
+      sessionQueue = message.result
+      request("session-position", "state.get")
+    } else if (message.id === "session-position") {
+      if (!message.ok || !sessionQueue) return
+      var at = message.result.queue.index - sessionQueue.offset
+      if (at < 0 || at >= sessionQueue.items.length) return
+      session.setText(JSON.stringify({ tracks: sessionQueue.items, index: at, position: message.result.player.position }))
+      resumable = true
     } else if (message.event === "state") {
       update(message.data)
     } else if (message.event === "events.overflow") {
@@ -148,6 +225,8 @@ Item {
 
   function update(now) {
     player = now
+    var key = [now.queue.revision, now.queue.index, now.player.state].join()
+    if (key !== sessionKey) { sessionKey = key; saveSoon.restart() }
     // cliamp took over (it is buffering), or the new song is already playing
     if (now.player.buffering || (now.player.state === "playing" && now.track?.path !== pendingFrom))
       pending = false

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Append YouTube's Mix for the playing track to cliamp's queue. 
 Usage: autoplay.py PATH TITLE ARTIST | autoplay.py --play QUERY_OR_URL
-       autoplay.py --search QUERY | autoplay.py --add play|next TRACK_JSON"""
+       autoplay.py --search QUERY | autoplay.py --add play|next TRACK_JSON
+       autoplay.py --start | autoplay.py --resume SESSION_FILE | autoplay.py --default-output CONFIG_TOML"""
 import json, os, re, subprocess, sys, time
 
 YT = re.compile(r"(?:youtube\.com/watch\?(?:[^#]*&)?v=|youtu\.be/)([\w-]{11})(?![\w-])")
@@ -45,6 +46,58 @@ def main(path, title, artist):
     run("cliamp", "remote", "call", "queue.add", "--params",
         json.dumps({"tracks": tracks, "if_revision": queue["revision"]}))
 
+def system_rate():
+    """PipeWire's sample rate, so cliamp does not resample on the way out."""
+    try:
+        m = re.search(r"key:'clock\.rate' value:'(\d+)'", run("pw-metadata", "-n", "settings"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return m.group(1) if m and 22050 <= int(m.group(1)) <= 192000 else None
+
+def session_tracks(session):
+    """The saved queue, reduced to the fields queue.add takes."""
+    keep = ("path", "title", "artist", "album", "duration", "stream", "live")
+    tracks = [{k: t[k] for k in keep if k in t} for t in session.get("tracks", []) if isinstance(t, dict) and t.get("path")]
+    index = session.get("index", 0)
+    if not tracks or not isinstance(index, int) or not 0 <= index < len(tracks):
+        index = 0
+    return tracks, index
+
+def resume(path):
+    with open(path) as f:
+        session = json.load(f)
+    tracks, index = session_tracks(session)
+    if not tracks:
+        sys.exit("nothing to resume")
+    start()
+    call = lambda method, params=None: run("cliamp", "remote", "call", method, *(["--params", json.dumps(params)] if params else []))
+    call("queue.clear")
+    call("queue.add", {"tracks": tracks})
+    call("queue.play", {"index": index})
+    position = int(session.get("position") or 0)
+    if position < 5:
+        return
+    for _ in range(100):
+        player = json.loads(call("state.get"))["player"]
+        if player["seekable"] and not player["buffering"]:
+            # best effort: a stream that refuses to seek just plays from the start
+            subprocess.run(["cliamp", "remote", "call", "player.seek", f"position={position}"], capture_output=True)
+            return
+        time.sleep(0.2)
+
+def without_device(config):
+    """cliamp's config minus the saved output device, so it follows the system again."""
+    return re.sub(r"(?m)^audio_device\s*=.*\n?", "", config)
+
+def default_output(path):
+    run("cliamp", "remote", "call", "device.set", "--params",
+        json.dumps({"name": run("pactl", "get-default-sink").strip()}))
+    with open(path) as f:
+        config = f.read()
+    with open(path + ".tmp", "w") as f:
+        f.write(without_device(config))
+    os.replace(path + ".tmp", path)
+
 def start():
     """Start cliamp without a terminal if it is not running."""
     up = lambda: subprocess.run(["cliamp", "status"], capture_output=True).returncode == 0
@@ -52,7 +105,8 @@ def start():
         return
     # bin/yt-dlp goes first on the player's PATH only, for faster song starts
     fast = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
-    subprocess.Popen(["cliamp", "--daemon"], start_new_session=True,
+    rate = system_rate()
+    subprocess.Popen(["cliamp", "--daemon", *(["--sample-rate", rate] if rate else [])], start_new_session=True,
                      env={**os.environ, "PATH": fast + os.pathsep + os.environ.get("PATH", "")},
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
@@ -83,7 +137,11 @@ def play(query):
     run("cliamp", "remote", "call", "queue.add", "--params", json.dumps({**params, "play": True}))
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--start":
+    if sys.argv[1] == "--default-output":
+        default_output(sys.argv[2])
+    elif sys.argv[1] == "--resume":
+        resume(sys.argv[2])
+    elif sys.argv[1] == "--start":
         start()
     elif sys.argv[1] == "--play":
         play(sys.argv[2])

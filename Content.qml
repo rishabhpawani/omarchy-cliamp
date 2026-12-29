@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -29,6 +30,12 @@ FocusScope {
   property bool lyricsSynced: false
   property var eqInfo: ({ presets: [], frequencies: [] })
   property int band: 0
+  // "" closed, "output" or "playlist"
+  property string sheet: ""
+  // what the sheet draws; stays put while it fades out
+  property string shownSheet: ""
+  property var devices: []
+  property var lists: []
   property bool searchOpen: false
   property bool helpOpen: false
   property bool lyricsLoading: false
@@ -83,6 +90,41 @@ FocusScope {
       eqRpc.call("eq.get")
     }
   }
+  function openSheet(kind) {
+    if (!info || (kind === "playlist" && !track)) return
+    if (searchOpen) closeSearch()
+    helpOpen = false
+    sheet = shownSheet = kind
+    sheetList.currentIndex = 0
+    if (kind === "output") deviceRpc.call("device.list")
+    else localRpc.call("provider.playlists", { provider: "local", limit: 100 })
+  }
+  function closeSheet() {
+    sheet = ""
+    newList.text = ""
+    newList.focus = false
+    keys.forceActiveFocus()
+  }
+  function say(text) { toast = text; toastTimer.restart() }
+  function deviceName(name) {
+    var node = Pipewire.nodes.values.find(n => n.name === name)
+    return node?.nickname || node?.description || name
+  }
+  function addToList(id) {
+    call("playlist.add", { provider: "local", playlist: id, tracks: [track] })
+    say(strings.t("playlist.added"))
+    closeSheet()
+  }
+  function createList(name) {
+    if (!name || !track) return
+    createRpc.call("playlist.create", { provider: "local", name: name })
+    createRpc.name = name
+  }
+  function chooseSheet(i) {
+    // row 0 is "system default"
+    if (sheet === "output") { service.setOutput(i === 0 ? "" : devices[i - 1].name); closeSheet() }
+    else addToList(lists[i].id)
+  }
   function openSearch() {
     searchOpen = true
     helpOpen = false
@@ -125,7 +167,7 @@ FocusScope {
   property bool queueFresh: true
   onTabChanged: { queueFresh = true; refresh() }
   onOpenChanged: {
-    if (!open) { closeSearch(); helpOpen = false; return }
+    if (!open) { closeSearch(); closeSheet(); helpOpen = false; return }
     position = info?.player.position ?? 0
     service?.readPosition() // the last report may be old
     queueFresh = true
@@ -156,6 +198,14 @@ FocusScope {
     onDone: function(data) { root.playlists = (data.items ?? []).filter(p => !String(p.id).endsWith(":ask")) }
   }
   Rpc { id: lyricsRpc; onDone: function(data) { root.lyricsLoading = false; root.lyrics = data.lines ?? []; root.lyricsSynced = data.synced === true } }
+  Rpc { id: deviceRpc; onDone: function(data) { root.devices = data.items ?? [] } }
+  Rpc { id: localRpc; onDone: function(data) { root.lists = (data.items ?? []).filter(p => p.id !== "Favorites" && p.id !== "Recently Played") } }
+  Rpc {
+    id: createRpc
+    property string name: ""
+    // an error answer is empty, so only a new playlist gets the song
+    onDone: function(data) { if (Object.keys(data).length) root.addToList(data.id ?? data.playlist?.id ?? name) }
+  }
   Rpc { id: eqRpc; onDone: function(data) { root.eqInfo = data } }
 
   // cliamp only reports the position when something changes, so count in between
@@ -167,10 +217,17 @@ FocusScope {
   }
 
   Keys.onPressed: function(event) {
-    if (!search.activeFocus && key(event.key, event.modifiers)) event.accepted = true
+    if (!search.activeFocus && !newList.activeFocus && key(event.key, event.modifiers)) event.accepted = true
   }
 
   function key(k, modifiers) {
+    if (sheet !== "") {
+      if (k === Qt.Key_Escape) closeSheet()
+      else if (k === Qt.Key_Down || k === Qt.Key_J) sheetList.move(1)
+      else if (k === Qt.Key_Up || k === Qt.Key_K) sheetList.move(-1)
+      else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && sheetList.count) chooseSheet(sheetList.currentIndex)
+      return true
+    }
     var list = showResults ? resultList : tab === 1 ? queueList : tab === 2 ? browseList : null
     if (k === Qt.Key_Escape) {
       if (helpOpen) helpOpen = false
@@ -189,6 +246,8 @@ FocusScope {
     else if (k === Qt.Key_F) call("track.favorite")
     else if (k === Qt.Key_A) service?.setAutoplay(!service.autoplay)
     else if (k === Qt.Key_V) service?.cycleVis()
+    else if (k === Qt.Key_O) openSheet("output")
+    else if (k === Qt.Key_L) openSheet("playlist")
     else if (k === Qt.Key_Plus || k === Qt.Key_Equal) volume(3)
     else if (k === Qt.Key_Minus) volume(-3)
     else if (list && (k === Qt.Key_Down || k === Qt.Key_J)) {
@@ -232,7 +291,7 @@ FocusScope {
     property int at: 0
     anchors.fill: parent
     visible: opacity > 0
-    enabled: active && !root.helpOpen
+    enabled: active && !root.helpOpen && root.sheet === ""
     opacity: active ? 1 : 0
     property real shift: active ? 0 : Style.space(at < root.tab ? -24 : 24)
     transform: Translate { x: shift }
@@ -367,6 +426,18 @@ FocusScope {
           text: strings.t("start")
           onClicked: root.service?.start()
         }
+        Control {
+          anchors.horizontalCenter: parent.horizontalCenter
+          visible: root.service?.resumable ?? false
+          iconText: "󰋚"
+          text: strings.t("resume")
+          onClicked: root.service?.resume()
+        }
+        OtherPlayer {
+          width: parent.width
+          heading: strings.t("other")
+          visible: present
+        }
       }
 
       // search results
@@ -468,6 +539,12 @@ FocusScope {
                 Label { anchors.horizontalCenter: parent.horizontalCenter; text: strings.t("loading"); color: "white" }
               }
             }
+            OtherPlayer {
+              anchors.centerIn: parent
+              width: parent.width - Style.space(32)
+              heading: strings.t("other")
+              visible: present && !root.playing && !root.loading
+            }
             Rectangle {
               anchors.top: parent.top
               anchors.right: parent.right
@@ -493,7 +570,7 @@ FocusScope {
             height: Style.space(58)
             Column {
               anchors.verticalCenter: parent.verticalCenter
-              width: parent.width - heart.width - Style.space(8)
+              width: parent.width - heart.width - adder.width - Style.space(8)
               spacing: Style.space(4)
               Label {
                 width: parent.width
@@ -504,6 +581,15 @@ FocusScope {
                 font.bold: true
               }
               Label { width: parent.width; visible: text !== ""; text: root.track?.artist ?? ""; opacity: 0.6 }
+            }
+            Control {
+              id: adder
+              anchors.right: heart.left
+              anchors.verticalCenter: parent.verticalCenter
+              visible: root.track !== null
+              iconText: "󰐒"
+              tooltipText: strings.t("playlist")
+              onClicked: root.openSheet("playlist")
             }
             Control {
               id: heart
@@ -580,7 +666,7 @@ FocusScope {
             }
             PanelSlider {
               anchors.verticalCenter: parent.verticalCenter
-              width: parent.width - speaker.width - parent.spacing - Style.space(8)
+              width: parent.width - speaker.width - outputs.width - parent.spacing * 2 - Style.space(8)
               bar: root.bar
               minimum: -30
               maximum: 6
@@ -588,6 +674,13 @@ FocusScope {
               value: Math.max(-30, parent.db)
               opacity: parent.muted ? 0.4 : 1
               onReleased: function(v) { root.call("player.volume", { db: Math.round(v) }) }
+            }
+            Control {
+              id: outputs
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "󰓃"
+              tooltipText: strings.t("output")
+              onClicked: root.openSheet("output")
             }
           }
         }
@@ -766,6 +859,49 @@ FocusScope {
         }
       }
 
+      // pick an output device or a playlist
+      Rectangle {
+        anchors.fill: parent
+        color: Commons.Color.popups.background
+        visible: opacity > 0
+        opacity: root.sheet !== "" ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
+        MouseArea { anchors.fill: parent; hoverEnabled: true }
+        Label {
+          x: Style.space(12)
+          anchors.verticalCenter: dismissSheet.verticalCenter
+          text: strings.t(root.shownSheet === "output" ? "output" : "playlist")
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+        }
+        Control { id: dismissSheet; anchors.right: parent.right; iconText: "󰅖"; tooltipText: strings.t("close"); onClicked: root.closeSheet() }
+        TextField {
+          id: newList
+          anchors.top: dismissSheet.bottom
+          anchors.topMargin: Style.space(12)
+          width: parent.width
+          visible: root.shownSheet === "playlist"
+          height: visible ? implicitHeight : 0
+          placeholderText: strings.t("playlist.new")
+          onAccepted: root.createList(text.trim())
+          Keys.onEscapePressed: root.closeSheet()
+        }
+        TrackList {
+          id: sheetList
+          anchors.top: newList.bottom
+          anchors.topMargin: Style.space(8)
+          anchors.bottom: parent.bottom
+          width: parent.width
+          model: root.shownSheet === "output"
+            ? [""].concat(root.devices.map(d => d.name)).map(name => {
+              var current = (root.service?.outputDevice ?? "") === name
+              return { title: name ? root.deviceName(name) : strings.t("output.default"), current: current, lead: current ? "󰄬" : "󰓃" }
+            })
+            : root.lists.map(p => ({ title: p.name, sub: p.track_count ? strings.tn("tracks", p.track_count).arg(Commons.I18n.formatNumber(p.track_count)) : "", lead: "󰲸" }))
+          onActivated: function(i) { root.chooseSheet(i) }
+        }
+      }
+
       // shortcuts, on request only
       Rectangle {
         anchors.fill: parent
@@ -794,12 +930,13 @@ FocusScope {
           width: parent.width - x * 2
           Repeater {
             model: strings.t("keys." + root.tabs[root.tab]).split(" · ")
+              .concat(root.tab === 0 ? ["O " + strings.t("output"), "L " + strings.t("playlist")] : [])
             // each entry is "<key> <what it does>"
             Item {
               required property string modelData
               readonly property int gap: modelData.indexOf(" ")
               width: parent.width
-              height: Style.space(34)
+              height: Style.space(32)
               Label { anchors.verticalCenter: parent.verticalCenter; text: parent.modelData.slice(parent.gap + 1) }
               Rectangle {
                 anchors.right: parent.right

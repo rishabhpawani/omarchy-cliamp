@@ -16,7 +16,7 @@ Search, play and keep listening, straight from the Omarchy bar.
 ## Why this one
 
 - **It never runs out of music.** When the last song in your queue starts, related songs from YouTube's Mix are added, the way YouTube autoplay works.
-- **No terminal to keep open.** The popup starts cliamp in the background.
+- **No terminal to keep open.** The popup starts cliamp in the background, and can pick up where you left off.
 - **Faster song starts.** About 3.8 s instead of 15–20 s in [our tests](docs/RESEARCH.md#why-songs-were-slow-to-start).
 - **Everything in one popup.** Queue, browse, lyrics, equalizer and keyboard control.
 
@@ -34,7 +34,7 @@ Search, play and keep listening, straight from the Omarchy bar.
 
 ### Visualizer, your way
 
-Click it to change style, or switch it off with the button on the cover.
+Click it to change style (bars, mirrored, dots, peaks, blocks, wave, area, radial), or switch it off with the button on the cover.
 
 | Bars | Mirrored | Dots | Off |
 |:---:|:---:|:---:|:---:|
@@ -46,6 +46,16 @@ Click it to change style, or switch it off with the button on the cover.
 <img src="docs/loading.gif" width="400" alt="Skipping a song shows a loading spinner until it plays">
 </div>
 
+## Also in the popup
+
+- **Add to playlist** (`L`): save the current song to a new or existing cliamp playlist.
+- **Audio output** (`O`): choose a speaker or headphones, or follow the system default.
+- **Resume last session:** after cliamp quits, reload the queue at the song and position you were on.
+- **Other players:** when cliamp is quiet and a browser or another app is playing, pause or skip it from here.
+- **Scroll on the bar icon** to skip.
+
+The player is started at PipeWire's sample rate, so it does not resample on the way out.
+
 ## Install
 
 Needs [Omarchy](https://omarchy.org) with its shell, [`cliamp`](https://github.com/bjarneo/cliamp) 3.x, `yt-dlp` and `python3`.
@@ -54,7 +64,7 @@ Needs [Omarchy](https://omarchy.org) with its shell, [`cliamp`](https://github.c
 omarchy plugin add https://github.com/rishabhpawani/omarchy-cliamp --enable
 ```
 
-Click the music note in the bar. Right-click it to play or pause.
+Click the music note in the bar. Right-click it to play or pause, scroll on it to skip.
 
 ## Update and remove
 
@@ -63,7 +73,7 @@ omarchy plugin update rishabhpawani.cliamp
 omarchy plugin remove rishabhpawani.cliamp
 ```
 
-Removing the plugin leaves a background player running if you started one; stop it with `cliamp quit`. Your one saved setting file can go too: `rm ~/.local/state/omarchy/rishabhpawani.cliamp-autoplay`.
+Removing the plugin leaves a background player running if you started one; stop it with `cliamp quit`. Its saved settings and last session can go too: `rm ~/.local/state/omarchy/rishabhpawani.cliamp-autoplay*`.
 
 ## Keyboard
 
@@ -76,6 +86,21 @@ Press `?` in the popup to see the keys for the page you are on.
 | `+` `-` | volume | `V` | visualizer style |
 | `N` `P` | next, previous | `/` | search |
 | `1`–`5` | switch page | `Esc` | back / close |
+| `O` | audio output | `L` | add to playlist |
+
+### Keybindings
+
+These commands work without opening the popup, so you can bind them in Hyprland:
+
+```bash
+omarchy-shell cliamp toggle     # also: next previous shuffle repeat favorite autoplay open
+```
+
+For example, to open the popup with `Super + Ctrl + M`, add this to `~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + CTRL + M", "Cliamp", "omarchy-shell cliamp open")
+```
 
 ## Is it light?
 
@@ -106,7 +131,7 @@ Turn autoplay off with the switch on the Playing page.
 
 ## Research
 
-Before publishing we read the code of 22 other cliamp widgets and apps. [See what we found →](docs/RESEARCH.md)
+Before publishing we read the code of 29 other cliamp widgets and apps. [See what we found →](docs/RESEARCH.md)
 
 ## Credits
 

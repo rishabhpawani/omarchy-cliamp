@@ -36,5 +36,12 @@
   "close": "検索を閉じる",
   "mute": "ミュート",
   "autoplay": "自動再生",
-  "loading": "読み込み中…"
+  "loading": "読み込み中…",
+  "output": "音声出力",
+  "playlist": "プレイリストに追加",
+  "playlist.new": "新しいプレイリスト名",
+  "playlist.added": "プレイリストに追加しました",
+  "resume": "前回の続きを再生",
+  "other": "他で再生中",
+  "output.default": "システムの既定"
 }

@@ -36,5 +36,12 @@
   "close": "关闭搜索",
   "mute": "静音",
   "autoplay": "自动播放",
-  "loading": "加载中…"
+  "loading": "加载中…",
+  "output": "音频输出",
+  "playlist": "添加到播放列表",
+  "playlist.new": "新播放列表名称",
+  "playlist.added": "已添加到播放列表",
+  "resume": "继续上次播放",
+  "other": "其他播放中",
+  "output.default": "系统默认"
 }
