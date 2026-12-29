@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 
@@ -8,17 +7,15 @@ Item {
   id: root
   property bool live: false
   property int style: 0 // 0 bars, 1 mirrored, 2 dots
-  property var bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  property var service: null
+  readonly property var bands: service?.bands ?? []
   signal picked(int style)
 
-  Process {
+  Timer {
+    interval: 33
+    repeat: true
     running: root.live
-    command: ["cliamp", "visstream", "--fps", "30"]
-    stdout: SplitParser {
-      onRead: function(line) {
-        try { root.bands = JSON.parse(line).bands } catch (e) {}
-      }
-    }
+    onTriggered: root.service?.readBands()
   }
 
   Row {

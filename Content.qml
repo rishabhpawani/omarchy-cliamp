@@ -127,6 +127,7 @@ FocusScope {
   onOpenChanged: {
     if (!open) { closeSearch(); helpOpen = false; return }
     position = info?.player.position ?? 0
+    service?.readPosition() // the last report may be old
     queueFresh = true
     refresh()
   }
@@ -245,6 +246,10 @@ FocusScope {
   }
 
   Item { id: keys; focus: true }
+  Connections {
+    target: root.service
+    function onPositionRead(seconds) { root.position = seconds }
+  }
   Timer { id: toastTimer; interval: 2000; onTriggered: root.toast = "" }
 
   Column {
@@ -434,6 +439,7 @@ FocusScope {
               visible: opacity > 0
               opacity: cover.vis ? 0.9 : 0
               Behavior on opacity { NumberAnimation { duration: Style.duration(180) } }
+              service: root.service
               live: root.open && root.tab === 0 && cover.vis && root.info !== null
               style: root.service?.visStyle ?? 0
               onPicked: function(s) { root.service?.setVisStyle(s) }

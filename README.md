@@ -74,13 +74,11 @@ Measured on an i7-1165G7 while streaming a YouTube song:
 
 | Part | Memory (PSS) | CPU, one core |
 |---|---:|---:|
-| cliamp player | 32–35 MB | about 1–2% |
-| ffmpeg (decoding) | 32 MB | under 1% |
-| Plugin's status listener | 12 MB | about 0% |
-| Visualizer feed, popup open only | 14 MB | about 1% |
+| cliamp player | 31–47 MB | about 1–2% |
+| ffmpeg (decoding) | 32–38 MB | under 1% |
 | `yt-dlp`, only while a song loads | up to 72 MB | brief burst |
 
-So roughly **80 MB while playing** with the popup closed. The cost of drawing the popup inside the Omarchy shell was not measured.
+So roughly **65–85 MB while playing**. The plugin talks to cliamp over its control socket, so it starts no helper process just to follow the player or feed the visualizer. The cost of drawing the popup inside the Omarchy shell was not measured.
 
 ## What goes over the network
 

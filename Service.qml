@@ -111,24 +111,69 @@ Item {
     }
   }
 
-  Process {
-    id: watcher
-    command: ["cliamp", "status", "--watch", "--json"]
-    running: true
-    stdout: SplitParser {
-      onRead: function(line) {
-        try { root.player = JSON.parse(line) } catch (e) { return }
-        var now = root.player
-        // cliamp took over (it is buffering), or the new song is already playing
-        if (now && (now.player.buffering || (now.player.state === "playing" && now.track?.path !== root.pendingFrom)))
-          root.pending = false
-        root.maybeExtend()
-      }
-    }
-    onExited: { root.player = null; restart.start() }
+  // One connection to cliamp's control socket (protocol 3, one JSON object a line),
+  // so no extra cliamp process has to run just to pass data along.
+  readonly property string socketPath: (Quickshell.env("CLIAMP_CONFIG_DIR")
+    || (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/cliamp") + "/cliamp.sock"
+  property var bands: []
+  property bool awaitingBands: false
+  signal positionRead(real seconds)
+
+  function request(id, method, params) {
+    if (!link.connected) return
+    link.write(JSON.stringify({ version: 3, id: id, method: method, params: params }) + "\n")
+    link.flush()
   }
+  function readBands() {
+    if (awaitingBands) return
+    awaitingBands = true
+    request("bands", "spectrum.get")
+  }
+  function readPosition() { request("position", "state.get") }
+
+  function receive(line) {
+    var message
+    try { message = JSON.parse(line) } catch (e) { return }
+    if (message.id === "bands") {
+      awaitingBands = false
+      if (message.ok) bands = message.result.bands
+    } else if (message.id === "position") {
+      if (message.ok) positionRead(message.result.player.position)
+    } else if (message.event === "state") {
+      update(message.data)
+    } else if (message.event === "events.overflow") {
+      link.connected = false
+    }
+  }
+
+  function update(now) {
+    player = now
+    // cliamp took over (it is buffering), or the new song is already playing
+    if (now.player.buffering || (now.player.state === "playing" && now.track?.path !== pendingFrom))
+      pending = false
+    maybeExtend()
+  }
+
+  Socket {
+    id: link
+    path: root.socketPath
+    parser: SplitParser { onRead: function(line) { root.receive(line) } }
+    onConnectedChanged: {
+      root.awaitingBands = false
+      if (connected) root.request("state", "events.subscribe", { topics: ["state"] })
+      else root.player = null
+    }
+  }
+  // cliamp may start or quit at any time; trying a missing socket costs next to nothing
+  Timer {
+    interval: 2000
+    repeat: true
+    running: !link.connected
+    triggeredOnStart: true
+    onTriggered: { link.connected = false; link.connected = true }
+  }
+
   Timer { id: giveUp; interval: 30000; onTriggered: root.pending = false }
-  Timer { id: restart; interval: 10000; onTriggered: watcher.running = true }
 
   Process {
     id: finder
