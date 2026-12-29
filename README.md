@@ -56,6 +56,15 @@ omarchy plugin add https://github.com/rishabhpawani/omarchy-cliamp --enable
 
 Click the music note in the bar. Right-click it to play or pause.
 
+## Update and remove
+
+```bash
+omarchy plugin update rishabhpawani.cliamp
+omarchy plugin remove rishabhpawani.cliamp
+```
+
+Removing the plugin leaves a background player running if you started one; stop it with `cliamp quit`. Your one saved setting file can go too: `rm ~/.local/state/omarchy/rishabhpawani.cliamp-autoplay`.
+
 ## Keyboard
 
 Press `?` in the popup to see the keys for the page you are on.

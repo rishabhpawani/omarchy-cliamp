@@ -4,6 +4,7 @@
   "name": "Cliamp",
   "version": "1.0.0",
   "author": "rishabhpawani",
+  "license": "MIT",
   "description": "Controls cliamp from the bar, with YouTube-style autoplay",
   "kinds": ["service", "bar-widget"],
   "keepLoaded": true,
