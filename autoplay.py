@@ -107,10 +107,30 @@ def batches(tracks, limit=100_000):
         size += length
     return [b for b in out + [batch] if b]
 
+def replace_queue(call, ready, index):
+    """Swap the queue for the saved one without ever being left with neither.
+
+    The new songs go after the old ones, which are removed only once all have
+    arrived. A failure, or being stopped by the deadline, leaves the old queue.
+    """
+    length = lambda: json.loads(call("state.get"))["queue"]["length"]
+    old = length()
+    try:
+        for batch in ready:
+            call("queue.add", {"tracks": batch})
+        if length() != old + sum(map(len, ready)):
+            raise ValueError("the saved queue did not arrive whole")
+    except BaseException:
+        for i in reversed(range(old, length())):
+            call("queue.remove", {"index": i})
+        raise
+    for i in reversed(range(old)):
+        call("queue.remove", {"index": i})
+    call("queue.play", {"index": index})
+
 def resume(path):
     session = json.loads(read_own(path))
     tracks, index = session_tracks(session)
-    # prepare everything before the queue is cleared, so a failure here loses nothing
     ready = batches(tracks)
     sendable = [t for batch in ready for t in batch]
     if sendable != tracks:
@@ -121,10 +141,7 @@ def resume(path):
     start()
     call = lambda method, params=None: run("cliamp", "remote", "call", method,
                                            *(["--params", json.dumps(params, ensure_ascii=False)] if params else []))
-    call("queue.clear")
-    for batch in ready:
-        call("queue.add", {"tracks": batch})
-    call("queue.play", {"index": index})
+    replace_queue(call, ready, index)
     position = int(session.get("position") or 0)
     if position < 5:
         return

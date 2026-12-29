@@ -104,3 +104,31 @@ assert [t for b in made for t in b] == big[:-1]  # order kept, the unsendable on
 assert all(len(__import__("json").dumps({"tracks": b}, ensure_ascii=False).encode()) < 131072 for b in made)
 assert autoplay.batches([{"path": "/m/\udcff"}])
 print("batches ok")
+
+import json
+def player(fail_at=None):
+    queue, added = ["old1", "old2"], []
+    def call(method, params=None):
+        if method == "state.get":
+            return json.dumps({"queue": {"length": len(queue)}})
+        if method == "queue.add":
+            added.append(1)
+            if len(added) == fail_at:
+                raise subprocess.TimeoutExpired("cliamp", 1)
+            queue.extend(params["tracks"])
+        elif method == "queue.remove":
+            del queue[params["index"]]
+        elif method == "queue.play":
+            queue.append("playing " + queue[params["index"]])
+    return queue, call
+
+queue, call = player()
+autoplay.replace_queue(call, [["a", "b"], ["c"]], 2)
+assert queue == ["a", "b", "c", "playing c"]
+queue, call = player(fail_at=2)
+try:
+    autoplay.replace_queue(call, [["a", "b"], ["c"]], 2)
+    raise AssertionError("failure was swallowed")
+except subprocess.TimeoutExpired:
+    assert queue == ["old1", "old2"]
+print("resume keeps the queue ok")
