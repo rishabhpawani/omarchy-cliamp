@@ -106,29 +106,41 @@ assert autoplay.batches([{"path": "/m/\udcff"}])
 print("batches ok")
 
 import json
-def player(fail_at=None):
-    queue, added = ["old1", "old2"], []
+def player(fail_at=None, edit_at=None):
+    queue, state, calls = ["old1", "old2"], {"revision": 1}, []
     def call(method, params=None):
-        if method == "state.get":
-            return json.dumps({"queue": {"length": len(queue)}})
-        if method == "queue.add":
-            added.append(1)
-            if len(added) == fail_at:
-                raise subprocess.TimeoutExpired("cliamp", 1)
-            queue.extend(params["tracks"])
-        elif method == "queue.remove":
-            del queue[params["index"]]
-        elif method == "queue.play":
-            queue.append("playing " + queue[params["index"]])
+        if method != "state.get":
+            calls.append(method)
+            if len(calls) == edit_at:  # someone else changes the queue
+                queue.insert(0, "theirs")
+                state["revision"] += 1
+            if params["if_revision"] != state["revision"]:
+                raise subprocess.CalledProcessError(1, "conflict")
+            if method == "queue.add":
+                if len(calls) == fail_at:
+                    raise subprocess.TimeoutExpired("cliamp", 1)
+                queue.extend(params["tracks"])
+            elif method == "queue.remove":
+                del queue[params["index"]]
+            state["revision"] += 1
+        now = {"length": len(queue), "revision": state["revision"]}
+        return json.dumps({"queue": now} if method == "state.get" else {"state": {"queue": now}})
     return queue, call
 
+def fails(call):
+    try:
+        autoplay.replace_queue(call, [["a", "b"], ["c"]], 2)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+        return True
+    return False
+
 queue, call = player()
-autoplay.replace_queue(call, [["a", "b"], ["c"]], 2)
-assert queue == ["a", "b", "c", "playing c"]
+assert not fails(call) and queue == ["a", "b", "c"]
 queue, call = player(fail_at=2)
-try:
-    autoplay.replace_queue(call, [["a", "b"], ["c"]], 2)
-    raise AssertionError("failure was swallowed")
-except subprocess.TimeoutExpired:
-    assert queue == ["old1", "old2"]
+assert fails(call) and queue == ["old1", "old2"]
+# an edit during the upload or the removal stops us, and their song survives
+for at in (2, 3, 4, 5):
+    queue, call = player(edit_at=at)
+    assert fails(call) and "theirs" in queue, (at, queue)
+    assert at == 5 or "old1" in queue, (at, queue)  # by call 5 the old songs are rightly gone
 print("resume keeps the queue ok")

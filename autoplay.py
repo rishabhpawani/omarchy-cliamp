@@ -111,22 +111,30 @@ def replace_queue(call, ready, index):
     """Swap the queue for the saved one without ever being left with neither.
 
     The new songs go after the old ones, which are removed only once all have
-    arrived. A failure, or being stopped by the deadline, leaves the old queue.
+    arrived. Every change requires the queue revision our previous change left,
+    so an edit from elsewhere stops us instead of moving the positions under us.
     """
-    length = lambda: json.loads(call("state.get"))["queue"]["length"]
-    old = length()
+    queue = json.loads(call("state.get"))["queue"]
+    old, length, revision = queue["length"], queue["length"], queue["revision"]
+
+    def change(method, params):
+        nonlocal length, revision
+        reply = json.loads(call(method, {**params, "if_revision": revision}))
+        length, revision = reply["state"]["queue"]["length"], reply["state"]["queue"]["revision"]
+
     try:
         for batch in ready:
-            call("queue.add", {"tracks": batch})
-        if length() != old + sum(map(len, ready)):
+            change("queue.add", {"tracks": batch})
+        if length != old + sum(map(len, ready)):
             raise ValueError("the saved queue did not arrive whole")
     except BaseException:
-        for i in reversed(range(old, length())):
-            call("queue.remove", {"index": i})
+        # take back what we added; refused, and left alone, if the queue moved on
+        for i in reversed(range(old, length)):
+            change("queue.remove", {"index": i})
         raise
     for i in reversed(range(old)):
-        call("queue.remove", {"index": i})
-    call("queue.play", {"index": index})
+        change("queue.remove", {"index": i})
+    change("queue.play", {"index": index})
 
 def resume(path):
     session = json.loads(read_own(path))
@@ -187,11 +195,14 @@ def save(path):
     """What is playing, with its file paths and titles, for this user only."""
     call = lambda method, params=None: json.loads(run("cliamp", "remote", "call", method, *(["--params", json.dumps(params)] if params else [])))
     state = call("state.get")
-    index = state["queue"]["index"]
+    index, revision = state["queue"]["index"], state["queue"]["revision"]
     # shortcut: keeps at most 500 songs around the current one; raise the pages if anyone needs more
     first, items = max(0, index - 100), []
     for offset in range(first, first + 500, 50):  # small pages: cliamp refuses replies over 1 MiB
-        page = call("queue.list", {"offset": offset, "limit": 50}).get("items") or []
+        reply = call("queue.list", {"offset": offset, "limit": 50})
+        if reply["revision"] != revision:
+            sys.exit("the queue changed while it was read")  # the next save gets it
+        page = reply.get("items") or []
         items += page
         if len(page) < 50:
             break

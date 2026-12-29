@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "rishabhpawani.cliamp",
   "name": "Cliamp",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "author": "rishabhpawani",
   "license": "MIT",
   "description": "Controls cliamp from the bar, with YouTube-style autoplay",

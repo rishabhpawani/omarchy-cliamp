@@ -23,6 +23,8 @@ FocusScope {
   property real position: 0
   property var queue: []
   property int queueOffset: 0
+  // positions below mean nothing once the queue has changed, so cliamp is told which queue they are from
+  property int queueRevision: -1
   property var source: null // provider being browsed
   property var providers: []
   property var playlists: []
@@ -188,6 +190,7 @@ FocusScope {
       // a new model resets the scroll, so put it back
       var keep = queueList.currentIndex, scroll = queueList.contentY
       root.queue = data.items ?? []
+      root.queueRevision = data.revision ?? -1
       if (root.queueFresh) { root.queueFresh = false; root.showCurrent(); return }
       queueList.currentIndex = Math.min(keep, root.queue.length - 1)
       queueList.contentY = scroll
@@ -277,7 +280,7 @@ FocusScope {
     var to = from + step
     if (to < 0 || to >= (info?.queue.length ?? 0)) return
     queueList.move(step)
-    call("queue.move", { from: from, to: to })
+    call("queue.move", { from: from, to: to, if_revision: queueRevision })
   }
 
   component Control: Button {
@@ -726,8 +729,8 @@ FocusScope {
             var current = root.queueOffset + i === root.info?.queue.index
             return { title: t.title, sub: t.artist ?? "", current: current, lead: current ? "󰎈" : String(root.queueOffset + i + 1) }
           })
-          onActivated: function(i) { root.call("queue.play", { index: root.queueOffset + i }) }
-          onAction: function(i) { root.call("queue.remove", { index: root.queueOffset + i }) }
+          onActivated: function(i) { root.call("queue.play", { index: root.queueOffset + i, if_revision: root.queueRevision }) }
+          onAction: function(i) { root.call("queue.remove", { index: root.queueOffset + i, if_revision: root.queueRevision }) }
         }
       }
 
