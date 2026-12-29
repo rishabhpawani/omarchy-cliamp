@@ -64,3 +64,19 @@ with tempfile.TemporaryDirectory() as d:
     assert open(victim).read() == "keep" and open(config).read() == "k = 1\n"
     assert sorted(os.listdir(d)) == ["config.toml", "config.toml.tmp", "victim"]
 print("rewrite ok")
+
+with tempfile.TemporaryDirectory() as d:
+    path = os.path.join(d, "session.json")
+    open(path, "w").write("old"); os.chmod(path, 0o644)
+    autoplay.replace_file(path, "new")
+    assert open(path).read() == "new" and os.stat(path).st_mode & 0o777 == 0o600
+    real, autoplay.os.fchmod = os.fchmod, lambda *a: (_ for _ in ()).throw(PermissionError())
+    try:
+        autoplay.replace_file(path, "secret")
+        raise AssertionError("published without permissions")
+    except PermissionError:
+        pass
+    finally:
+        autoplay.os.fchmod = real
+    assert open(path).read() == "new" and os.listdir(d) == ["session.json"]
+print("private session ok")

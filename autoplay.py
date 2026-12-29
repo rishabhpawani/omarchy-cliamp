@@ -2,7 +2,7 @@
 """Append YouTube's Mix for the playing track to cliamp's queue. 
 Usage: autoplay.py YOUTUBE_URL | autoplay.py --play QUERY_OR_URL
        autoplay.py --search QUERY | autoplay.py --add play|next TRACK_JSON
-       autoplay.py --start | autoplay.py --resume SESSION_FILE | autoplay.py --default-output CONFIG_TOML"""
+       autoplay.py --start | autoplay.py --resume SESSION_FILE | autoplay.py --save SESSION_FILE | autoplay.py --default-output CONFIG_TOML"""
 import json, os, re, subprocess, sys, tempfile, threading, time
 
 YT = re.compile(r"(?:youtube\.com/watch\?(?:[^#]*&)?v=|youtu\.be/)([\w-]{11})(?![\w-])")
@@ -112,6 +112,32 @@ def resume(path):
             return
         time.sleep(0.2)
 
+def replace_file(path, text, mode=0o600):
+    """Publish a file in one step; it has its permissions before it has its name."""
+    fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".cliamp-")  # created 0600
+    try:
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(f.fileno(), mode)
+            f.write(text)
+        os.replace(temp, path)
+    except BaseException:
+        os.unlink(temp)
+        raise
+
+def save(path):
+    """What is playing, with its file paths and titles, for this user only."""
+    call = lambda method, params=None: json.loads(run("cliamp", "remote", "call", method, *(["--params", json.dumps(params)] if params else [])))
+    state = call("state.get")
+    index = state["queue"]["index"]
+    # shortcut: keeps at most 500 songs around the current one; page through queue.list if anyone needs more
+    queue = call("queue.list", {"offset": max(0, index - 100), "limit": 500})
+    at = index - queue.get("offset", 0)
+    items = queue.get("items") or []
+    if not 0 <= at < len(items):
+        sys.exit("nothing to save")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    replace_file(path, json.dumps({"tracks": items, "index": at, "position": state["player"]["position"]}))
+
 def without_device(config):
     """cliamp's config minus the saved output device, so it follows the system again."""
     return re.sub(r"(?m)^audio_device\s*=.*\n?", "", config)
@@ -129,15 +155,7 @@ def rewrite(path, change):
     if len(text) > 1 << 20:
         raise ValueError(path + " is too large")
     text = change(text)
-    fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".config-")
-    try:
-        with os.fdopen(fd, "w") as f:
-            f.write(text)
-        os.chmod(temp, os.stat(path).st_mode & 0o777)
-        os.replace(temp, path)
-    except BaseException:
-        os.unlink(temp)
-        raise
+    replace_file(path, text, os.stat(path).st_mode & 0o777)
 
 def start():
     """Start cliamp without a terminal if it is not running."""
@@ -180,6 +198,8 @@ def play(query):
 if __name__ == "__main__":
     if sys.argv[1] == "--default-output":
         default_output(sys.argv[2])
+    elif sys.argv[1] == "--save":
+        save(sys.argv[2])
     elif sys.argv[1] == "--resume":
         resume(sys.argv[2])
     elif sys.argv[1] == "--start":

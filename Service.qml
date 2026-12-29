@@ -74,15 +74,21 @@ Item {
   // What was playing, so it can be picked up again after cliamp quits.
   readonly property string sessionFile: stateFile + "-session.json"
   property bool resumable: false
-  property var sessionQueue: null
   property string sessionKey: ""
   signal openRequested()
 
-  // shortcut: keeps at most 500 songs around the current one; page through queue.list if anyone needs more
   function saveSession() {
     var state = player?.player.state
     if (state !== "playing" && state !== "paused") return
-    request("session-queue", "queue.list", { offset: Math.max(0, player.queue.index - 100), limit: 500 })
+    if (saver.running) saveSoon.restart()
+    else saver.start()
+  }
+  Job {
+    id: saver
+    seconds: 30
+    command: ["python3", root.script, "--save", root.sessionFile]
+    // on failure nothing new is published
+    onFinished: function(code) { if (code === 0) root.resumable = true }
   }
   function resume() {
     expectSong()
@@ -95,18 +101,11 @@ Item {
     command: ["python3", root.script, "--resume", root.sessionFile]
     onFinished: function(code) { if (code !== 0) root.pending = false }
   }
-  // holds file paths and titles, so it is for this user only
-  FileView {
-    id: session
-    path: root.sessionFile
-    preload: false
-    printErrors: false
-    onSaved: Quickshell.execDetached(["timeout", "10", "chmod", "600", root.sessionFile])
-  }
   Job {
     id: sessionCheck
     seconds: 10
-    command: ["test", "-s", root.sessionFile]
+    // older versions left it readable by others; offer it only once it is private
+    command: ["chmod", "600", "--", root.sessionFile]
     onFinished: function(code) { if (code === 0) root.resumable = true }
   }
   Timer { id: saveSoon; interval: 2000; onTriggered: root.saveSession() }
@@ -244,16 +243,6 @@ Item {
       if (message.ok) bands = message.result.bands
     } else if (message.id === "position") {
       if (message.ok) positionRead(message.result.player.position)
-    } else if (message.id === "session-queue") {
-      if (!message.ok || !message.result.items?.length) return
-      sessionQueue = message.result
-      request("session-position", "state.get")
-    } else if (message.id === "session-position") {
-      if (!message.ok || !sessionQueue) return
-      var at = message.result.queue.index - sessionQueue.offset
-      if (at < 0 || at >= sessionQueue.items.length) return
-      session.setText(JSON.stringify({ tracks: sessionQueue.items, index: at, position: message.result.player.position }))
-      resumable = true
     } else if (message.event === "state") {
       update(message.data)
     } else if (message.event === "events.overflow") {
