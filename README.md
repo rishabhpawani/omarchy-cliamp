@@ -1,0 +1,108 @@
+<div align="center">
+
+# 🎵 Cliamp for Omarchy
+
+**Your terminal music player, without the terminal.**
+Search, play and keep listening, straight from the Omarchy bar.
+
+<img src="docs/hero.gif" width="400" alt="The player popup with a spectrum visualizer moving over the cover art">
+
+`autoplay` · `no terminal needed` · `follows your theme` · `10 languages`
+
+</div>
+
+---
+
+## Why this one
+
+- **It never runs out of music.** When the last song in your queue starts, related songs from YouTube's Mix are added, the way YouTube autoplay works.
+- **No terminal to keep open.** The popup starts cliamp in the background.
+- **Faster song starts.** About 3.8 s instead of 15–20 s in [our tests](docs/RESEARCH.md#why-songs-were-slow-to-start).
+- **Everything in one popup.** Queue, browse, lyrics, equalizer and keyboard control.
+
+<div align="center">
+<img src="docs/tour.gif" width="400" alt="Moving between the Playing, Queue, Browse and EQ tabs">
+</div>
+
+## Screenshots
+
+| Now playing | Queue | Search |
+|:---:|:---:|:---:|
+| <img src="docs/playing.png" width="260" alt="Now playing page"> | <img src="docs/queue.png" width="260" alt="Queue with the current song highlighted"> | <img src="docs/search.png" width="260" alt="Search results"> |
+| **Equalizer** | **Browse** | **Shortcuts** |
+| <img src="docs/eq.png" width="260" alt="Ten band equalizer with presets"> | <img src="docs/browse.png" width="260" alt="Radio playlists"> | <img src="docs/help.png" width="260" alt="Keyboard shortcuts"> |
+
+### Visualizer, your way
+
+Click it to change style, or switch it off with the button on the cover.
+
+| Bars | Mirrored | Dots | Off |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/playing.png" width="200" alt="Bars"> | <img src="docs/mirrored.png" width="200" alt="Mirrored bars"> | <img src="docs/dots.png" width="200" alt="Dots"> | <img src="docs/visoff.png" width="200" alt="Visualizer off"> |
+
+### You always know what is happening
+
+<div align="center">
+<img src="docs/loading.gif" width="400" alt="Skipping a song shows a loading spinner until it plays">
+</div>
+
+## Install
+
+Needs [Omarchy](https://omarchy.org) with its shell, [`cliamp`](https://github.com/bjarneo/cliamp) 3.x, `yt-dlp` and `python3`.
+
+```bash
+omarchy plugin add https://github.com/rishabhpawani/omarchy-cliamp --enable
+```
+
+Click the music note in the bar. Right-click it to play or pause.
+
+## Keyboard
+
+Press `?` in the popup to see the keys for the page you are on.
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| `Space` | play / pause | `S` `R` | shuffle, repeat |
+| `←` `→` | seek 10 s | `F` `A` | favorite, autoplay |
+| `+` `-` | volume | `V` | visualizer style |
+| `N` `P` | next, previous | `/` | search |
+| `1`–`5` | switch page | `Esc` | back / close |
+
+## Is it light?
+
+Measured on an i7-1165G7 while streaming a YouTube song:
+
+| Part | Memory (PSS) | CPU, one core |
+|---|---:|---:|
+| cliamp player | 32–35 MB | about 1–2% |
+| ffmpeg (decoding) | 32 MB | under 1% |
+| Plugin's status listener | 12 MB | about 0% |
+| Visualizer feed, popup open only | 14 MB | about 1% |
+| `yt-dlp`, only while a song loads | up to 72 MB | brief burst |
+
+So roughly **80 MB while playing** with the popup closed. The cost of drawing the popup inside the Omarchy shell was not measured.
+
+## What goes over the network
+
+- Search, autoplay and playback use YouTube through `yt-dlp`.
+- Cover art for YouTube songs is loaded from `i.ytimg.com`.
+- Lyrics, radio and podcasts are fetched by cliamp itself.
+
+Turn autoplay off with the switch on the Playing page.
+
+## Good to know
+
+- The faster start applies to the player this plugin launches, not one you opened yourself. It tries YouTube's `visionos` client and falls back to the normal one. YouTube may change this at any time.
+- Autoplay waits while repeat is on, and may not trigger reliably with shuffle.
+- Cover art for other sources appears only if cliamp has a local cover file.
+- Translations other than English have not been checked by native speakers.
+
+## Research
+
+Before publishing we read the code of 22 other cliamp widgets and apps. [See what we found →](docs/RESEARCH.md)
+
+## Credits
+
+Built on [cliamp](https://github.com/bjarneo/cliamp). The songs and covers in the screenshots are from [NoCopyrightSounds](https://ncs.io) releases and belong to their owners.
+
+MIT licensed.

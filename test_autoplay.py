@@ -1,0 +1,25 @@
+from autoplay import pick, video_id
+
+A, B, C = "aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"
+assert video_id("https://www.youtube.com/watch?v=" + A) == A
+assert video_id("https://music.youtube.com/watch?list=x&v=" + A) == A
+assert video_id("https://youtu.be/" + B) == B
+assert video_id("/home/me/song.flac") is None
+
+e = lambda i, d=200: {"id": i, "duration": d, "title": "<b>t</b>"}
+got = pick([e(A), e(B), e(C), e(C), e("short"), e("ddddddddddd", None), e("eeeeeeeeeee", 3600)],
+           ["https://youtu.be/" + B], A)
+assert [t["path"][-11:] for t in got] == [C]
+print("ok")
+
+# the wrapper only takes over resolving and streaming a YouTube song
+import os
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", "yt-dlp")).read()
+ns = {}
+exec("def plays_youtube" + src.split("def plays_youtube")[1].split("\nif plays_youtube")[0], ns)
+y = "https://www.youtube.com/watch?v=" + A
+assert ns["plays_youtube"](["-f", "x", "-o", "-", "--", y])
+assert ns["plays_youtube"](["-f", "x", "--simulate", "--print", "urls", "--", y])
+assert not ns["plays_youtube"](["--flat-playlist", "-j", "--", y])
+assert not ns["plays_youtube"](["-f", "x", "-o", "-", "--", "https://soundcloud.com/a/b"])
+print("wrapper ok")

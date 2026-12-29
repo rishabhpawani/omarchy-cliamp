@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rishabhpawani.cliamp",
+  "name": "Cliamp",
+  "version": "1.0.0",
+  "author": "rishabhpawani",
+  "description": "Controls cliamp from the bar, with YouTube-style autoplay",
+  "kinds": ["service", "bar-widget"],
+  "keepLoaded": true,
+  "entryPoints": { "service": "Service.qml", "barWidget": "BarWidget.qml" },
+  "barWidget": { "displayName": "Cliamp", "description": "Music controls and autoplay for cliamp", "category": "Media", "allowMultiple": false, "defaultSection": "right" }
+}

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""yt-dlp as cliamp sees it when the plugin starts it: faster song starts.
+
+YouTube makes the default client wait some seconds before a download. The
+visionos client does not, but is refused for some videos, so fall back to the
+normal yt-dlp whenever it delivers nothing.
+shortcut: a download that fails part-way is not retried; YouTube may also change
+which client skips the wait.
+"""
+import os, shutil, subprocess, sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+path = os.pathsep.join(d for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.realpath(d) != here)
+real = shutil.which("yt-dlp", path=path) or sys.exit("yt-dlp not found")
+args = sys.argv[1:]
+
+# cliamp passes -f both to resolve a song and to stream it; search and listing do not
+def plays_youtube(args):
+    return "-f" in args and ("youtube.com/watch" in args[-1] or "youtu.be/" in args[-1])
+
+if plays_youtube(args):
+    fast = subprocess.Popen([real, "--extractor-args", "youtube:player_client=visionos", *args],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    chunk = fast.stdout.read1(65536)
+    if chunk:
+        try:
+            while chunk:
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
+                chunk = fast.stdout.read1(65536)
+        except BrokenPipeError:  # song skipped
+            fast.kill()
+            os._exit(0)
+        sys.exit(fast.wait())
+    fast.wait()
+
+os.execv(real, [real, *args])
